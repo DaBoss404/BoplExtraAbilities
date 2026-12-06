@@ -1,0 +1,28 @@
+using BepInEx;
+using BepInEx.Logging;
+using HarmonyLib;
+
+namespace BoplExtraAbilities
+{
+    /// <summary>
+    /// Entry point. BepInEx loads this when the game starts.
+    /// It switches on all the Harmony patches in this mod; the patches do the rest
+    /// (adding the abilities to the game's ability list, flipping gravity, etc.).
+    /// </summary>
+    [BepInPlugin(Guid, Name, Version)]
+    public class Plugin : BaseUnityPlugin
+    {
+        public const string Guid = "com.daboss404.boplextraabilities";
+        public const string Name = "Bopl Extra Abilities";
+        public const string Version = "1.0.0";
+
+        internal static ManualLogSource Log;
+
+        private void Awake()
+        {
+            Log = Logger;
+            new Harmony(Guid).PatchAll();
+            Log.LogInfo($"{Name} {Version} loaded: Black Hole Bomb and Gravity Gun.");
+        }
+    }
+}

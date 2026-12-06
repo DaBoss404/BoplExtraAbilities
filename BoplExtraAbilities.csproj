@@ -1,0 +1,61 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <AssemblyName>BoplExtraAbilities</AssemblyName>
+    <RootNamespace>BoplExtraAbilities</RootNamespace>
+    <Version>1.0.0</Version>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <!--
+    Where Bopl Battle is installed. Change this line if your game is somewhere else,
+    or build with:  dotnet build -c Release -p:BoplDir="D:\Games\Bopl Battle"
+  -->
+  <PropertyGroup>
+    <BoplDir Condition="'$(BoplDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Bopl Battle</BoplDir>
+    <BoplManaged Condition="'$(BoplManaged)' == ''">$(BoplDir)\BoplBattle_Data\Managed</BoplManaged>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.*" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- The game's own files are only referenced, never copied into this project or the repository. -->
+  <ItemGroup>
+    <Reference Include="Assembly-CSharp" Publicize="true">
+      <HintPath>$(BoplManaged)\Assembly-CSharp.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="BepInEx">
+      <HintPath>$(BoplDir)\BepInEx\core\BepInEx.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>$(BoplDir)\BepInEx\core\0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine">
+      <HintPath>$(BoplManaged)\UnityEngine.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>$(BoplManaged)\UnityEngine.CoreModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.Physics2DModule">
+      <HintPath>$(BoplManaged)\UnityEngine.Physics2DModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <!-- After building, copy the mod straight into the game's plugins folder (if the game is there). -->
+  <Target Name="CopyToPlugins" AfterTargets="Build" Condition="Exists('$(BoplDir)\BepInEx\plugins')">
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(BoplDir)\BepInEx\plugins" />
+    <Message Importance="high" Text="Copied $(TargetFileName) to $(BoplDir)\BepInEx\plugins" />
+  </Target>
+
+</Project>

@@ -1,0 +1,255 @@
+using System.Collections.Generic;
+using BoplFixedMath;
+using HarmonyLib;
+using UnityEngine;
+
+namespace BoplExtraAbilities
+{
+    /// <summary>
+    /// Builds the two new ability prefabs and adds them to the game's ability lists,
+    /// so they appear in the ability picker, in "Random", in mid-game ability select, etc.
+    ///
+    /// How the game identifies abilities (and why this works online):
+    /// every ability is an entry (name + icon + prefab) in a NamedSpriteList. When a match
+    /// starts online, each player's abilities are sent as the index of their NAME in that list.
+    /// We always append our two entries at the end, in the same order, with fixed names,
+    /// so every player running this mod ends up with an identical list.
+    /// </summary>
+    public static class AbilityRegistry
+    {
+        public const string BlackHoleBombName = "Black Hole Bomb";
+        public const string GravityGunName = "Gravity Gun";
+
+        // Seconds between uses.
+        public static readonly Fix BlackHoleBombCooldown = (Fix)8L;
+        public static readonly Fix GravityGunCooldown = (Fix)6L;
+
+        private static bool built;
+        private static bool failed;
+        private static GameObject holder;
+        private static NamedSprite blackHoleBombEntry;
+        private static NamedSprite gravityGunEntry;
+
+        /// <summary>Prefab of the game's real black hole (taken from the vanilla Black Hole ability).</summary>
+        internal static GameObject BlackHolePrefab;
+
+        /// <summary>Icon textures we created, so the cooldown indicator can treat them specially.</summary>
+        internal static readonly HashSet<Texture> OurTextures = new HashSet<Texture>();
+
+        /// <summary>
+        /// Adds our abilities to <paramref name="list"/> if it is a full ability list and they are not in it yet.
+        /// Safe to call many times on the same list.
+        /// </summary>
+        public static void EnsureRegistered(NamedSpriteList list)
+        {
+            if (list == null || list.sprites == null || failed) return;
+            if (!built) Build(list);
+            if (!built) return;
+
+            // Only touch lists that contain the vanilla Grenade ability (i.e. real ability lists),
+            // and never add twice.
+            bool hasGrenade = false, hasOurs = false;
+            foreach (NamedSprite s in list.sprites)
+            {
+                if (s.associatedGameObject != null && s.associatedGameObject == blackHoleBombBase) hasGrenade = true;
+                if (s.name == BlackHoleBombName || s.name == GravityGunName) hasOurs = true;
+            }
+            if (!hasGrenade || hasOurs) return;
+
+            list.sprites.Add(blackHoleBombEntry);
+            list.sprites.Add(gravityGunEntry);
+            Plugin.Log.LogInfo($"Added '{BlackHoleBombName}' and '{GravityGunName}' to ability list '{list.name}' (now {list.sprites.Count} entries).");
+        }
+
+        private static GameObject blackHoleBombBase;
+
+        private static void Build(NamedSpriteList list)
+        {
+            // 1. Find the vanilla abilities we build on, by what they contain (not by name,
+            //    so this keeps working if the game renames them).
+            NamedSprite grenadeEntry = default;
+            bool foundGrenade = false;
+            foreach (NamedSprite s in list.sprites)
+            {
+                GameObject go = s.associatedGameObject;
+                if (go == null) continue;
+
+                ThrowItem2 thrower = go.GetComponent<ThrowItem2>();
+                if (!foundGrenade && thrower != null && thrower.ItemPrefab != null
+                    && thrower.ItemPrefab.GetComponent<GrenadeExplode>() != null
+                    && thrower.ItemPrefab.GetComponent<Grenade>() != null)
+                {
+                    grenadeEntry = s;
+                    foundGrenade = true;
+                }
+
+                CastSpell spell = go.GetComponent<CastSpell>();
+                if (BlackHolePrefab == null && spell != null && spell.spell != null
+                    && spell.spell.GetComponent<BlackHole>() != null)
+                {
+                    BlackHolePrefab = spell.spell;
+                }
+            }
+
+            if (!foundGrenade || BlackHolePrefab == null)
+            {
+                // This list doesn't have them (e.g. the demo list). Try again with the next list.
+                return;
+            }
+
+            try
+            {
+                // Inactive, never-unloaded container. Objects inside it never run (no Awake),
+                // so our templates don't take part in the simulation. Copies the game makes
+                // from them are created outside it and run normally.
+                holder = new GameObject("BoplExtraAbilities_Prefabs");
+                holder.SetActive(false);
+                Object.DontDestroyOnLoad(holder);
+
+                blackHoleBombBase = grenadeEntry.associatedGameObject;
+                blackHoleBombEntry = BuildBlackHoleBomb(grenadeEntry);
+                gravityGunEntry = BuildGravityGun(grenadeEntry.sprite);
+                built = true;
+                Plugin.Log.LogInfo($"Built abilities (based on '{grenadeEntry.name}', black hole from '{BlackHolePrefab.name}').");
+            }
+            catch (System.Exception e)
+            {
+                failed = true;
+                Plugin.Log.LogError("Could not build the new abilities, they will be disabled: " + e);
+            }
+        }
+
+        private static NamedSprite BuildBlackHoleBomb(NamedSprite grenadeEntry)
+        {
+            // Copy of the vanilla grenade throw ability (aiming, throwing, cooldown all reused).
+            GameObject ability = Object.Instantiate(grenadeEntry.associatedGameObject, holder.transform);
+            ability.name = BlackHoleBombName; // must equal the list entry name (used for online sync)
+            SetCooldown(ability, BlackHoleBombCooldown);
+
+            ThrowItem2 thrower = ability.GetComponent<ThrowItem2>();
+
+            // Copy of the vanilla grenade object, with its explosion swapped for ours.
+            BoplBody bomb = Object.Instantiate(thrower.ItemPrefab, holder.transform);
+            bomb.name = "BlackHoleBombProjectile";
+            foreach (IGrenadeDetonation old in bomb.GetComponents<IGrenadeDetonation>())
+            {
+                Object.DestroyImmediate((Component)old);
+            }
+            bomb.gameObject.AddComponent<BlackHoleBombDetonation>();
+
+            // Make sure it always goes off by itself if it doesn't hit anything.
+            Grenade grenade = bomb.GetComponent<Grenade>();
+            grenade.timedExplosion = true;
+            grenade.detonationTime = BlackHoleBombDetonation.FuseSeconds;
+
+            // Tint the bomb dark purple so it is easy to tell apart from a normal grenade.
+            foreach (SpriteRenderer r in bomb.GetComponentsInChildren<SpriteRenderer>(true))
+            {
+                r.color = new Color(0.55f, 0.35f, 0.85f, 1f);
+            }
+
+            thrower.ItemPrefab = bomb;
+            thrower.isExplosiveGrenade = false;
+
+            Sprite icon = IconPainter.Paint(IconPainter.Kind.BlackHoleBomb, grenadeEntry.sprite);
+            OurTextures.Add(icon.texture);
+            return new NamedSprite(BlackHoleBombName, icon, ability, true);
+        }
+
+        private static NamedSprite BuildGravityGun(Sprite iconSizeReference)
+        {
+            // An "instant" ability: pressing the button fires immediately, like vanilla Teleport.
+            GameObject ability = new GameObject(GravityGunName);
+            ability.transform.SetParent(holder.transform, false);
+            ability.AddComponent<FixTransform>();
+            InstantAbility instant = ability.AddComponent<InstantAbility>();
+            instant.cooldown = GravityGunCooldown;
+            ability.AddComponent<GravityGunCaster>();
+
+            Sprite icon = IconPainter.Paint(IconPainter.Kind.GravityGun, iconSizeReference);
+            OurTextures.Add(icon.texture);
+            return new NamedSprite(GravityGunName, icon, ability, true);
+        }
+
+        private static void SetCooldown(GameObject ability, Fix cooldown)
+        {
+            Ability a = ability.GetComponent<Ability>();
+            if (a != null) a.Cooldown = cooldown;
+        }
+    }
+
+    // ---------------------------------------------------------------------------------
+    // Hooks: every game object that owns an ability list gets our abilities added
+    // before it uses the list. (Most of them share one list; adding is idempotent.)
+    // ---------------------------------------------------------------------------------
+
+    internal static class ListHookHelper
+    {
+        public static void AddToAllListsOn(object instance)
+        {
+            foreach (var field in AccessTools.GetDeclaredFields(instance.GetType()))
+            {
+                if (field.FieldType == typeof(NamedSpriteList))
+                {
+                    AbilityRegistry.EnsureRegistered(field.GetValue(instance) as NamedSpriteList);
+                }
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(SteamManager), "Awake")]
+    internal static class SteamManager_Awake_Patch
+    {
+        [HarmonyPostfix]
+        private static void Postfix(SteamManager __instance) => ListHookHelper.AddToAllListsOn(__instance);
+    }
+
+    [HarmonyPatch]
+    internal static class ListOwners_Awake_Patch
+    {
+        private static IEnumerable<System.Reflection.MethodBase> TargetMethods()
+        {
+            System.Type[] owners =
+            {
+                typeof(AbilityGrid), typeof(SelectAbility), typeof(MidGameAbilitySelect),
+                typeof(RandomAbility), typeof(DynamicAbilityPickup), typeof(SlimeController),
+                typeof(AchievementHandler), typeof(CharacterSelectHandler), typeof(CharacterSelectHandler_online),
+            };
+            foreach (System.Type t in owners)
+            {
+                var m = AccessTools.DeclaredMethod(t, "Awake");
+                if (m != null) yield return m;
+            }
+        }
+
+        // Prefix: the ability grid builds its buttons inside Awake, so we must add first.
+        [HarmonyPrefix]
+        private static void Prefix(object __instance) => ListHookHelper.AddToAllListsOn(__instance);
+    }
+
+    /// <summary>
+    /// The small ability icon above a player uses a circle mask tuned for the game's own icon
+    /// sheet. Our icons are standalone pictures, so turn that mask off for them.
+    /// </summary>
+    [HarmonyPatch(typeof(AbilityReadyIndicator), nameof(AbilityReadyIndicator.SetSprite))]
+    internal static class AbilityReadyIndicator_SetSprite_Patch
+    {
+        private const string Prop = "_CircleExtents";
+
+        // The game's own value for each indicator, remembered so vanilla icons are left untouched.
+        private static readonly Dictionary<AbilityReadyIndicator, Vector4> original = new Dictionary<AbilityReadyIndicator, Vector4>();
+
+        [HarmonyPostfix]
+        private static void Postfix(AbilityReadyIndicator __instance)
+        {
+            if (__instance == null || __instance.spriteRen == null || __instance.spriteRen.sprite == null) return;
+            Material m = __instance.spriteRen.material;
+            if (!m.HasProperty(Prop)) return;
+
+            if (!original.ContainsKey(__instance)) original[__instance] = m.GetVector(Prop);
+
+            bool ours = AbilityRegistry.OurTextures.Contains(__instance.spriteRen.sprite.texture);
+            m.SetVector(Prop, ours ? Vector4.zero : original[__instance]);
+        }
+    }
+}
