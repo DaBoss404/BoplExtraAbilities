@@ -40,10 +40,10 @@ namespace BoplExtraAbilities
         /// Adds our abilities to <paramref name="list"/> if it is a full ability list and they are not in it yet.
         /// Safe to call many times on the same list.
         /// </summary>
-        public static void EnsureRegistered(NamedSpriteList list)
+        public static void EnsureRegistered(NamedSpriteList list, string from = "?")
         {
             if (list == null || list.sprites == null || failed) return;
-            if (!built) Build(list);
+            if (!built) Build(list, from);
             if (!built) return;
 
             // Only touch lists that contain the vanilla Grenade ability (i.e. real ability lists),
@@ -54,46 +54,74 @@ namespace BoplExtraAbilities
                 if (s.associatedGameObject != null && s.associatedGameObject == blackHoleBombBase) hasGrenade = true;
                 if (s.name == BlackHoleBombName || s.name == GravityGunName) hasOurs = true;
             }
-            if (!hasGrenade || hasOurs) return;
+            if (hasOurs) return;
+            if (!hasGrenade)
+            {
+                LogOnce("skip:" + list.GetInstanceID(), $"Not adding to list '{list.name}' ({list.sprites.Count} entries, from {from}): it has no Grenade ability, so it isn't the main ability list.");
+                return;
+            }
 
             list.sprites.Add(blackHoleBombEntry);
             list.sprites.Add(gravityGunEntry);
-            Plugin.Log.LogInfo($"Added '{BlackHoleBombName}' and '{GravityGunName}' to ability list '{list.name}' (now {list.sprites.Count} entries).");
+            Plugin.Log.LogInfo($"Added '{BlackHoleBombName}' and '{GravityGunName}' to ability list '{list.name}' (from {from}, now {list.sprites.Count} entries).");
+        }
+
+        private static readonly HashSet<string> logged = new HashSet<string>();
+        internal static void LogOnce(string key, string message)
+        {
+            if (logged.Add(key)) Plugin.Log.LogInfo(message);
         }
 
         private static GameObject blackHoleBombBase;
 
-        private static void Build(NamedSpriteList list)
+        private static void Build(NamedSpriteList list, string from)
         {
             // 1. Find the vanilla abilities we build on, by what they contain (not by name,
             //    so this keeps working if the game renames them).
             NamedSprite grenadeEntry = default;
-            bool foundGrenade = false;
+            int grenadeScore = 0;
             foreach (NamedSprite s in list.sprites)
             {
                 GameObject go = s.associatedGameObject;
                 if (go == null) continue;
 
                 ThrowItem2 thrower = go.GetComponent<ThrowItem2>();
-                if (!foundGrenade && thrower != null && thrower.ItemPrefab != null
-                    && thrower.ItemPrefab.GetComponent<GrenadeExplode>() != null
-                    && thrower.ItemPrefab.GetComponent<Grenade>() != null)
+                if (thrower != null && thrower.ItemPrefab != null && thrower.ItemPrefab.GetComponent<Grenade>() != null)
                 {
-                    grenadeEntry = s;
-                    foundGrenade = true;
+                    // Prefer the plain explosive grenade over other throwables (smoke etc.).
+                    int score = 1;
+                    if (thrower.ItemPrefab.GetComponent<GrenadeExplode>() != null) score += 2;
+                    if (thrower.isExplosiveGrenade) score += 1;
+                    if (s.name != null && s.name.ToLowerInvariant().Contains("grenade")) score += 1;
+                    if (score > grenadeScore) { grenadeScore = score; grenadeEntry = s; }
                 }
 
-                CastSpell spell = go.GetComponent<CastSpell>();
-                if (BlackHolePrefab == null && spell != null && spell.spell != null
-                    && spell.spell.GetComponent<BlackHole>() != null)
+                if (BlackHolePrefab == null)
                 {
-                    BlackHolePrefab = spell.spell;
+                    CastSpell spell = go.GetComponent<CastSpell>();
+                    if (spell != null && spell.spell != null && spell.spell.GetComponent<BlackHole>() != null)
+                    {
+                        BlackHolePrefab = spell.spell;
+                    }
                 }
             }
 
-            if (!foundGrenade || BlackHolePrefab == null)
+            if (BlackHolePrefab == null)
             {
-                // This list doesn't have them (e.g. the demo list). Try again with the next list.
+                // Backup: any black hole template the game has loaded (not one sitting in a level).
+                foreach (BlackHole bh in Resources.FindObjectsOfTypeAll<BlackHole>())
+                {
+                    if (bh != null && !bh.gameObject.scene.IsValid()) { BlackHolePrefab = bh.gameObject; break; }
+                }
+            }
+
+            if (grenadeScore == 0 || BlackHolePrefab == null)
+            {
+                var names = new List<string>();
+                foreach (NamedSprite s in list.sprites) names.Add(s.name);
+                LogOnce("nobase:" + list.GetInstanceID(),
+                    $"List '{list.name}' (from {from}, {list.sprites.Count} entries) - grenade found: {grenadeScore > 0}, black hole found: {BlackHolePrefab != null}. " +
+                    $"Entries: {string.Join(", ", names.ToArray())}");
                 return;
             }
 
@@ -110,7 +138,7 @@ namespace BoplExtraAbilities
                 blackHoleBombEntry = BuildBlackHoleBomb(grenadeEntry);
                 gravityGunEntry = BuildGravityGun(grenadeEntry.sprite);
                 built = true;
-                Plugin.Log.LogInfo($"Built abilities (based on '{grenadeEntry.name}', black hole from '{BlackHolePrefab.name}').");
+                Plugin.Log.LogInfo($"Built abilities (from {from}; based on '{grenadeEntry.name}', black hole from '{BlackHolePrefab.name}').");
             }
             catch (System.Exception e)
             {
@@ -183,17 +211,34 @@ namespace BoplExtraAbilities
     // before it uses the list. (Most of them share one list; adding is idempotent.)
     // ---------------------------------------------------------------------------------
 
-    internal static class ListHookHelper
+    public static class ListHookHelper
     {
         public static void AddToAllListsOn(object instance)
         {
-            foreach (var field in AccessTools.GetDeclaredFields(instance.GetType()))
+            if (instance == null) return;
+            string from = instance.GetType().Name;
+            AbilityRegistry.LogOnce("hook:" + from, $"Checking ability lists on {from}.");
+            try
             {
-                if (field.FieldType == typeof(NamedSpriteList))
+                foreach (var field in AccessTools.GetDeclaredFields(instance.GetType()))
                 {
-                    AbilityRegistry.EnsureRegistered(field.GetValue(instance) as NamedSpriteList);
+                    if (field.FieldType == typeof(NamedSpriteList))
+                    {
+                        AbilityRegistry.EnsureRegistered(field.GetValue(instance) as NamedSpriteList, from + "." + field.Name);
+                    }
                 }
             }
+            catch (System.Exception e)
+            {
+                Plugin.Log.LogError($"Error while adding abilities (from {from}): {e}");
+            }
+        }
+
+        /// <summary>For when the game set up its lists before this mod loaded.</summary>
+        public static void TryNow()
+        {
+            if (SteamManager.instance != null) AddToAllListsOn(SteamManager.instance);
+            else AbilityRegistry.LogOnce("nosteam", "Game not set up yet; will add abilities when the ability menus open.");
         }
     }
 

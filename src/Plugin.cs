@@ -14,7 +14,7 @@ namespace BoplExtraAbilities
     {
         public const string Guid = "com.daboss404.boplextraabilities";
         public const string Name = "Bopl Extra Abilities";
-        public const string Version = "1.0.0";
+        public const string Version = "1.0.1";
 
         internal static ManualLogSource Log;
 
@@ -23,6 +23,9 @@ namespace BoplExtraAbilities
             Log = Logger;
             new Harmony(Guid).PatchAll();
             Log.LogInfo($"{Name} {Version} loaded: Black Hole Bomb and Gravity Gun.");
+
+            // The game may already have created its ability list before we loaded.
+            ListHookHelper.TryNow();
         }
     }
 }
