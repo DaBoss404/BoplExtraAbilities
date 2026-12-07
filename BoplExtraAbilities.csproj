@@ -70,4 +70,12 @@
     <Message Importance="high" Text="Copied $(TargetFileName) to $(BoplDir)\BepInEx\plugins" />
   </Target>
 
+  <!-- Say clearly when the mod could NOT be put into the game. -->
+  <Target Name="WarnNoPlugins" AfterTargets="Build" Condition="!Exists('$(BoplDir)\BepInEx\plugins')">
+    <Warning Text="NOT copied into the game: the folder '$(BoplDir)\BepInEx\plugins' does not exist. Check the game path, and that BepInEx is installed and the game was started once." />
+  </Target>
+  <Target Name="WarnBepInExOff" AfterTargets="Build" Condition="Exists('$(BoplDir)\BepInEx\plugins') And !Exists('$(BoplDir)\winhttp.dll')">
+    <Warning Text="BepInEx looks switched off: there is no 'winhttp.dll' in '$(BoplDir)'. If you renamed it to play normal Bopl Battle, rename it back to winhttp.dll." />
+  </Target>
+
 </Project>
