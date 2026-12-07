@@ -45,31 +45,12 @@ namespace BoplExtraAbilities
             if (Vec2.SqrMagnitude(dir) < (Fix)0.01f) dir = Vec2.up;
             dir = Vec2.Normalized(dir);
 
-            // Start a little outside the shooter so the beam doesn't hit them.
+            // Start a little outside the shooter so the beam doesn't hit them straight away.
             Fix startOffset = (Fix)2L * shooter.Scale;
             Vec2 start = origin + dir * startOffset;
 
-            int mask = LayerMask.GetMask("wall", "Player", "Ability");
-            RaycastInformation hit = DetPhysics.Get().RaycastToClosest(start, dir, Range, mask);
-
-            Vec2 end = start + dir * Range;
-            int victimId = -1;
-            PlayerPhysics victimPhysics = null;
-
-            if (hit.HitSomething())
-            {
-                end = hit.nearPos;
-                FixTransform hitTrans = hit.pp.fixTrans;
-                if (hitTrans != null && hit.layer != LayerMask.NameToLayer("wall"))
-                {
-                    int id = GravityReversal.OwnerOf(hitTrans);
-                    if (id >= 0 && id != shooterId)
-                    {
-                        victimId = id;
-                        victimPhysics = hitTrans.GetComponent<PlayerPhysics>();
-                    }
-                }
-            }
+            var points = new System.Collections.Generic.List<Vec2> { start };
+            int victimId = Trace(start, dir, shooterId, points, out PlayerPhysics victimPhysics);
 
             if (victimId >= 0)
             {
@@ -83,7 +64,63 @@ namespace BoplExtraAbilities
             }
 
             AudioManager.Get()?.Play("fireRaygun");
-            GravityBeamVisual.Spawn(start, end, victimId >= 0);
+            GravityBeamVisual.Spawn(points, victimId >= 0);
+        }
+
+        /// <summary>How many times the beam can bounce off the water (the game's own beam bounces once).</summary>
+        public const int MaxWaterBounces = 1;
+
+        /// <summary>
+        /// Follows the beam: it stops at walls and players, and (except on space levels) bounces off
+        /// the water surface like the game's own beam, so it can be used for trick shots, and can hit
+        /// the shooter on the way back. Adds each corner to <paramref name="points"/>.
+        /// Returns the id of the player hit, or -1.
+        /// </summary>
+        private static int Trace(Vec2 pos, Vec2 dir, int shooterId, System.Collections.Generic.List<Vec2> points, out PlayerPhysics victimPhysics)
+        {
+            victimPhysics = null;
+            int mask = LayerMask.GetMask("wall", "Player", "Ability");
+            int wallLayer = LayerMask.NameToLayer("wall");
+            Fix remaining = Range;
+            int bounces = 0;
+
+            while (remaining > Fix.Zero)
+            {
+                RaycastInformation hit = DetPhysics.Get().RaycastToClosest(pos, dir, remaining, mask);
+                bool hitSomething = hit.HitSomething() && hit.nearDist <= remaining;
+                Vec2 end = hitSomething ? hit.nearPos : pos + dir * remaining;
+
+                // Does the beam reach the water before (or instead of) hitting something?
+                bool canBounce = bounces < MaxWaterBounces
+                                 && Constants.leveltype != LevelType.space
+                                 && dir.y < Fix.Zero
+                                 && Vec2.Dot(dir, Vec2.down) < (Fix)0.997f; // straight down just stops
+                if (end.y < Constants.WATER_HEIGHT && dir.y < Fix.Zero)
+                {
+                    Fix toWater = (Constants.WATER_HEIGHT - pos.y) / dir.y;
+                    if (toWater < Fix.Zero) toWater = Fix.Zero;
+                    Vec2 surface = pos + dir * toWater;
+                    points.Add(surface);
+                    if (!canBounce) return -1;
+
+                    remaining -= toWater;
+                    dir = new Vec2(dir.x, -dir.y);
+                    pos = surface;
+                    bounces++;
+                    continue;
+                }
+
+                points.Add(end);
+                if (!hitSomething || hit.pp.fixTrans == null || hit.layer == wallLayer) return -1;
+
+                int id = GravityReversal.OwnerOf(hit.pp.fixTrans);
+                // The shooter can only be hit by their own beam after it has bounced.
+                if (id < 0 || (id == shooterId && bounces == 0)) return -1;
+
+                victimPhysics = hit.pp.fixTrans.GetComponent<PlayerPhysics>();
+                return id;
+            }
+            return -1;
         }
     }
 
@@ -102,21 +139,25 @@ namespace BoplExtraAbilities
         private bool hitPlayer;
         private Vector3 end;
 
-        public static void Spawn(Vec2 start, Vec2 end, bool hitPlayer)
+        public static void Spawn(System.Collections.Generic.List<Vec2> corners, bool hitPlayer)
         {
+            if (corners == null || corners.Count < 2) return;
+            var pts = new Vector3[corners.Count];
+            for (int i = 0; i < pts.Length; i++) pts[i] = new Vector3((float)corners[i].x, (float)corners[i].y, 0f);
+
             GameObject go = new GameObject("GravityBeam");
-            GravityBeamVisual v = go.AddComponent<GravityBeamVisual>();
-            v.Setup(new Vector3((float)start.x, (float)start.y, 0f), new Vector3((float)end.x, (float)end.y, 0f), hitPlayer);
+            go.AddComponent<GravityBeamVisual>().Setup(pts, hitPlayer);
         }
 
-        private void Setup(Vector3 from, Vector3 to, bool hit)
+        private void Setup(Vector3[] pts, bool hit)
         {
             hitPlayer = hit;
-            end = to;
+            end = pts[pts.Length - 1];
             glow = MakeLine(1.1f, new Color(0.6f, 0.25f, 1f, 0.35f), 40);
             core = MakeLine(0.35f, new Color(0.95f, 0.85f, 1f, 1f), 41);
-            glow.SetPositions(new[] { from, to });
-            core.SetPositions(new[] { from, to });
+            glow.positionCount = core.positionCount = pts.Length;
+            glow.SetPositions(pts);
+            core.SetPositions(pts);
 
             if (hitPlayer)
             {
@@ -137,6 +178,7 @@ namespace BoplExtraAbilities
             lr.startColor = lr.endColor = color;
             lr.sortingOrder = order;
             lr.numCapVertices = 4;
+            lr.numCornerVertices = 4;
             return lr;
         }
 

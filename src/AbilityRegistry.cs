@@ -170,16 +170,21 @@ namespace BoplExtraAbilities
             grenade.timedExplosion = true;
             grenade.detonationTime = BlackHoleBombDetonation.FuseSeconds;
 
-            // Tint the bomb dark purple so it is easy to tell apart from a normal grenade.
-            foreach (SpriteRenderer r in bomb.GetComponentsInChildren<SpriteRenderer>(true))
+            // Swap the green grenade picture for our purple bomb, both on the thrown bomb and on
+            // the "held in hand" copy the thrower shows while aiming (so it never flashes green).
+            Sprite grenadeSprite = MainSprite(bomb.gameObject);
+            if (grenadeSprite != null)
             {
-                r.color = new Color(0.55f, 0.35f, 0.85f, 1f);
+                Sprite bombSprite = IconPainter.PaintBomb(grenadeSprite);
+                int swapped = ReplaceSprite(bomb.gameObject, grenadeSprite, bombSprite)
+                            + ReplaceSprite(ability, grenadeSprite, bombSprite);
+                Plugin.Log.LogInfo($"Replaced the grenade picture in {swapped} place(s).");
             }
 
             thrower.ItemPrefab = bomb;
             thrower.isExplosiveGrenade = false;
 
-            Sprite icon = IconPainter.Paint(IconPainter.Kind.BlackHoleBomb, grenadeEntry.sprite);
+            Sprite icon = IconPainter.PaintIcon(IconPainter.Kind.BlackHoleBomb, grenadeEntry.sprite);
             OurTextures.Add(icon.texture);
             return new NamedSprite(BlackHoleBombName, icon, ability, true);
         }
@@ -194,9 +199,34 @@ namespace BoplExtraAbilities
             instant.cooldown = GravityGunCooldown;
             ability.AddComponent<GravityGunCaster>();
 
-            Sprite icon = IconPainter.Paint(IconPainter.Kind.GravityGun, iconSizeReference);
+            Sprite icon = IconPainter.PaintIcon(IconPainter.Kind.GravityGun, iconSizeReference);
             OurTextures.Add(icon.texture);
             return new NamedSprite(GravityGunName, icon, ability, true);
+        }
+
+        /// <summary>The picture an object shows: its own renderer if it has one, else the first one found.</summary>
+        private static Sprite MainSprite(GameObject go)
+        {
+            SpriteRenderer own = go.GetComponent<SpriteRenderer>();
+            if (own != null && own.sprite != null) return own.sprite;
+            foreach (SpriteRenderer r in go.GetComponentsInChildren<SpriteRenderer>(true))
+                if (r.sprite != null) return r.sprite;
+            return null;
+        }
+
+        private static int ReplaceSprite(GameObject root, Sprite from, Sprite to)
+        {
+            int n = 0;
+            foreach (SpriteRenderer r in root.GetComponentsInChildren<SpriteRenderer>(true))
+            {
+                if (r.sprite == from || (r.sprite != null && from != null && r.sprite.texture == from.texture && r.sprite.rect == from.rect))
+                {
+                    r.sprite = to;
+                    r.color = Color.white;
+                    n++;
+                }
+            }
+            return n;
         }
 
         private static void SetCooldown(GameObject ability, Fix cooldown)

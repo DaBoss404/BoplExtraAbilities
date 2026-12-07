@@ -3,7 +3,7 @@
 A Bopl Battle mod that adds two new abilities.
 
 ## Black Hole Bomb 🌀
-Throw it like a normal grenade (hold to aim, release to throw).
+Throw it like a normal grenade (hold to aim, release to throw). It's a purple bomb with a swirl on it.
 It goes off when it **hits something** or after **2.5 seconds**, and opens a **black hole** where it lands.
 
 - It's the game's real black hole: same swirling look, same dark center, same sounds.
@@ -20,6 +20,7 @@ Aim and press the ability button. It fires a purple beam straight away.
 - A spinning purple ring with an up-arrow shows who is affected. It blinks during the last 2 seconds.
 - After 10 seconds their gravity goes back to normal by itself. It also resets if they die or a new round starts.
 - Getting hit again restarts the 10 seconds (it doesn't stack).
+- Like the game's own beam, it **bounces off the water** once (not on space levels). Use it for trick shots, but careful: the bounced beam can hit **you** too.
 - Walls block the beam. Cooldown: 6 seconds.
 
 Both abilities show up in the ability picker, in **Random**, and in the between-rounds ability choice.
@@ -69,6 +70,8 @@ All the settings are near the top of these files in `src\`:
 | Black hole starting strength | `BlackHoleBomb.cs` | `StartMassMultiplier` |
 | Gravity flip duration | `GravityReversal.cs` | `DurationSeconds` |
 | Beam range | `GravityGun.cs` | `Range` |
+| Water bounces | `GravityGun.cs` | `MaxWaterBounces` |
+| Icon size | `IconPainter.cs` | `IconFill` |
 | Cooldowns | `AbilityRegistry.cs` | `BlackHoleBombCooldown`, `GravityGunCooldown` |
 
 Rebuild after changing anything. If you play online, everyone needs the rebuilt version.

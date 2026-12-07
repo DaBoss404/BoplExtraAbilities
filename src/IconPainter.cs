@@ -3,8 +3,9 @@ using UnityEngine;
 namespace BoplExtraAbilities
 {
     /// <summary>
-    /// Draws the two ability icons in code, so the mod needs no image files.
-    /// Flat colours and soft round shapes, to sit next to the game's own icons.
+    /// Draws the mod's pictures in code, so it needs no image files:
+    /// the two ability icons, and the purple bomb used for the Black Hole Bomb.
+    /// Flat colours, simple round shapes and a thin navy ring, to match the game's own icons.
     /// </summary>
     internal static class IconPainter
     {
@@ -12,14 +13,51 @@ namespace BoplExtraAbilities
 
         private const int Size = 256;
 
-        /// <param name="reference">A vanilla ability icon; the new icon is made the same size on screen.</param>
-        public static Sprite Paint(Kind kind, Sprite reference)
+        /// <summary>
+        /// How much of the picture the round icon fills. The game's own icon pictures have empty
+        /// space around the circle, so ours must too, or they show up much bigger than the rest.
+        /// </summary>
+        public const float IconFill = 0.56f;
+
+        // Colours picked to sit with the game's palette.
+        private static readonly Color Navy = new Color(0.09f, 0.27f, 0.47f);
+        private static readonly Color DeepPurple = new Color(0.27f, 0.12f, 0.45f);
+        private static readonly Color Purple = new Color(0.58f, 0.33f, 0.90f);
+        private static readonly Color Lilac = new Color(0.86f, 0.72f, 1.00f);
+        private static readonly Color Void = new Color(0.04f, 0.01f, 0.07f);
+        private static readonly Color Yellow = new Color(1.00f, 0.84f, 0.20f);
+        private static readonly Color YellowShade = new Color(0.92f, 0.62f, 0.10f);
+        private static readonly Color Pink = new Color(1.00f, 0.38f, 0.78f);
+        private static readonly Color Spark = new Color(1.00f, 0.75f, 0.25f);
+
+        /// <param name="reference">A vanilla ability icon; ours is made the same size on screen.</param>
+        public static Sprite PaintIcon(Kind kind, Sprite reference)
+        {
+            return Paint(reference, (u, v) =>
+            {
+                // Shrink the drawing into the middle of the picture.
+                float x = u / IconFill, y = v / IconFill;
+                return kind == Kind.BlackHoleBomb ? BombIcon(x, y) : GunIcon(x, y);
+            }, "Icon_" + kind);
+        }
+
+        /// <summary>The bomb that is held and thrown, same size as the vanilla grenade it replaces.</summary>
+        public static Sprite PaintBomb(Sprite reference)
+        {
+            return Paint(reference, (u, v) => Bomb(u / 0.9f, v / 0.9f, withSwirl: true), "BlackHoleBomb");
+        }
+
+        // ------------------------------------------------------------------ drawing helpers
+
+        private delegate Color Shader2D(float u, float v);
+
+        private static Sprite Paint(Sprite reference, Shader2D draw, string name)
         {
             var tex = new Texture2D(Size, Size, TextureFormat.RGBA32, false)
             {
                 filterMode = FilterMode.Bilinear,
                 wrapMode = TextureWrapMode.Clamp,
-                name = "BoplExtraAbilities_" + kind,
+                name = "BoplExtraAbilities_" + name,
             };
 
             var px = new Color[Size * Size];
@@ -27,95 +65,140 @@ namespace BoplExtraAbilities
             {
                 for (int x = 0; x < Size; x++)
                 {
-                    // -1..1 coordinates, centre of the icon at 0,0
+                    // -1..1 coordinates with the centre of the picture at 0,0
                     float u = (x + 0.5f) / Size * 2f - 1f;
                     float v = (y + 0.5f) / Size * 2f - 1f;
-                    px[y * Size + x] = kind == Kind.BlackHoleBomb ? BlackHole(u, v) : Gun(u, v);
+                    px[y * Size + x] = draw(u, v);
                 }
             }
             tex.SetPixels(px);
             tex.Apply();
 
             float ppu = 100f;
+            Vector2 pivot = new Vector2(0.5f, 0.5f);
             if (reference != null && reference.rect.width > 0f)
             {
-                // Same world size as the vanilla icon.
-                float worldWidth = reference.rect.width / reference.pixelsPerUnit;
-                ppu = Size / worldWidth;
+                // Same size in the world as the picture we replace.
+                ppu = Size / (reference.rect.width / reference.pixelsPerUnit);
+                pivot = new Vector2(reference.pivot.x / reference.rect.width, reference.pivot.y / reference.rect.height);
             }
-            return Sprite.Create(tex, new Rect(0, 0, Size, Size), new Vector2(0.5f, 0.5f), ppu);
+            return Sprite.Create(tex, new Rect(0, 0, Size, Size), pivot, ppu);
         }
 
         private static readonly Color Clear = new Color(0, 0, 0, 0);
+        private const float Edge = 2.5f / Size; // anti-aliasing width
 
-        // Shared round background, so both icons look like a set.
-        private static Color Background(float r, Color inner, Color outer)
+        /// <summary>1 inside a shape, 0 outside, smooth at the border. d = signed distance (negative inside).</summary>
+        private static float Cover(float d) => Mathf.Clamp01(0.5f - d / Edge);
+
+        /// <summary>Paint colour c over base b with coverage a.</summary>
+        private static Color Over(Color b, Color c, float a)
         {
-            if (r > 0.97f) return Clear;
-            Color c = Color.Lerp(inner, outer, Mathf.SmoothStep(0f, 1f, r));
-            if (r > 0.88f) c = Color.Lerp(c, Color.white, 0.85f); // white rim
-            c.a = Mathf.Clamp01((0.97f - r) * 60f);              // smooth edge
+            if (a <= 0f) return b;
+            float outA = a + b.a * (1f - a);
+            if (outA <= 0f) return Clear;
+            Color r = (c * a + b * b.a * (1f - a)) / outA;
+            r.a = outA;
+            return r;
+        }
+
+        private static float Circle(float x, float y, float cx, float cy, float r)
+            => Mathf.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) - r;
+
+        private static float RoundBox(float x, float y, float cx, float cy, float hw, float hh, float rad)
+        {
+            float dx = Mathf.Abs(x - cx) - hw + rad, dy = Mathf.Abs(y - cy) - hh + rad;
+            float outside = Mathf.Sqrt(Mathf.Max(dx, 0f) * Mathf.Max(dx, 0f) + Mathf.Max(dy, 0f) * Mathf.Max(dy, 0f));
+            return outside + Mathf.Min(Mathf.Max(dx, dy), 0f) - rad;
+        }
+
+        /// <summary>Thin navy ring like the one around the game's icons.</summary>
+        private static Color Ring(Color c, float x, float y)
+        {
+            float r = Mathf.Sqrt(x * x + y * y);
+            return Over(c, Navy, Cover(Mathf.Abs(r - 0.93f) - 0.045f));
+        }
+
+        // ------------------------------------------------------------------ pictures
+
+        private static Color BombIcon(float x, float y)
+        {
+            Color c = Bomb(x * 0.95f, y * 0.95f, withSwirl: true);
+            return Ring(c, x, y);
+        }
+
+        /// <summary>Round purple bomb with a black-hole swirl on it, a fuse and a spark.</summary>
+        private static Color Bomb(float x, float y, bool withSwirl)
+        {
+            Color c = Clear;
+            const float bx = -0.06f, by = -0.08f, br = 0.66f;
+
+            // Fuse cap and fuse.
+            c = Over(c, Navy, Cover(RoundBox(x, y, 0.36f, 0.50f, 0.14f, 0.10f, 0.04f)));
+            float fuse = Mathf.Abs(Circle(x, y, 0.72f, 0.48f, 0.26f)) - 0.035f;
+            if (x > 0.46f && y > 0.56f) c = Over(c, new Color(0.55f, 0.40f, 0.25f), Cover(fuse));
+            // Spark at the end of the fuse.
+            float sx = x - 0.80f, sy = y - 0.74f;
+            float star = Mathf.Sqrt(sx * sx + sy * sy) - (0.10f + 0.05f * Mathf.Cos(Mathf.Atan2(sy, sx) * 5f));
+            c = Over(c, Spark, Cover(star));
+            c = Over(c, Color.white, Cover(Circle(x, y, 0.80f, 0.74f, 0.04f)));
+
+            // Body.
+            float body = Circle(x, y, bx, by, br);
+            c = Over(c, DeepPurple, Cover(body));
+            if (body < 0f)
+            {
+                float px = x - bx, py = y - by;
+                float r = Mathf.Sqrt(px * px + py * py) / br;
+
+                if (withSwirl)
+                {
+                    // Spiral arms winding into a dark centre.
+                    float angle = Mathf.Atan2(py, px);
+                    float spiral = Mathf.Sin(angle * 3f + Mathf.Log(r + 0.04f) * 6.5f);
+                    float arms = Mathf.SmoothStep(0.35f, 0.95f, spiral) * Mathf.SmoothStep(0.95f, 0.35f, r);
+                    c = Over(c, Purple, arms);
+                    c = Over(c, Lilac, Cover(Mathf.Abs(r - 0.36f) * br - 0.03f) * 0.9f);
+                    c = Over(c, Void, Cover((r - 0.31f) * br));
+                }
+
+                // Shine.
+                c = Over(c, new Color(1f, 1f, 1f, 1f), Cover(RoundBox(x, y, bx - 0.30f, by + 0.34f, 0.10f, 0.05f, 0.05f)) * 0.55f);
+            }
             return c;
         }
 
-        private static Color BlackHole(float u, float v)
+        /// <summary>Chunky yellow ray gun with a pink emitter, and a flip-arrow above it.</summary>
+        private static Color GunIcon(float x, float y)
         {
-            float r = Mathf.Sqrt(u * u + v * v);
-            Color c = Background(r, new Color(0.30f, 0.16f, 0.48f), new Color(0.14f, 0.06f, 0.25f));
-            if (c.a <= 0f || r > 0.88f) return c;
+            Color c = Clear;
+            float gy = -0.12f;
 
-            // Swirl: spiral arms that wind tighter toward the middle.
-            float angle = Mathf.Atan2(v, u);
-            float spiral = Mathf.Sin(angle * 3f + Mathf.Log(r + 0.05f) * 7f);
-            float arms = Mathf.SmoothStep(0.55f, 1f, spiral) * Mathf.SmoothStep(0.8f, 0.3f, r);
-            c = Color.Lerp(c, new Color(0.85f, 0.62f, 1f), arms * 0.9f);
+            // Up/down flip arrow (pink up, faded down) above the gun.
+            float ax = x - 0.10f;
+            float upShaft = RoundBox(ax, y, 0f, 0.55f, 0.055f, 0.13f, 0.03f);
+            float upHead = Mathf.Max(y - 0.86f, Mathf.Abs(ax) * 1.05f + (y - 0.86f) * 0.75f + 0.02f);
+            upHead = Mathf.Max(upHead, 0.62f - y);
+            c = Over(c, Pink, Cover(Mathf.Min(upShaft, upHead)));
 
-            // Bright ring around the dark core.
-            float ring = Mathf.Exp(-Mathf.Pow((r - 0.32f) / 0.05f, 2f));
-            c = Color.Lerp(c, new Color(1f, 0.9f, 1f), ring);
+            // Barrel with rings.
+            c = Over(c, YellowShade, Cover(RoundBox(x, y, 0.25f, gy + 0.08f, 0.40f, 0.10f, 0.08f)));
+            for (int i = 0; i < 3; i++)
+                c = Over(c, Navy, Cover(RoundBox(x, y, 0.08f + i * 0.16f, gy + 0.08f, 0.025f, 0.11f, 0.02f)));
 
-            // Dark centre.
-            if (r < 0.28f) c = Color.Lerp(new Color(0.02f, 0.0f, 0.04f), c, Mathf.SmoothStep(0.22f, 0.28f, r));
-            c.a = 1f;
-            return c;
+            // Emitter dish at the front.
+            c = Over(c, Pink, Cover(RoundBox(x, y, 0.70f, gy + 0.08f, 0.08f, 0.22f, 0.07f)));
+            c = Over(c, Color.white, Cover(RoundBox(x, y, 0.70f, gy + 0.18f, 0.025f, 0.06f, 0.02f)) * 0.8f);
+
+            // Body and grip.
+            c = Over(c, Yellow, Cover(RoundBox(x, y, -0.32f, gy + 0.05f, 0.30f, 0.22f, 0.16f)));
+            float grip = RoundBox(x, y, -0.45f, gy - 0.32f, 0.12f, 0.24f, 0.08f);
+            c = Over(c, YellowShade, Cover(grip));
+            // Purple power window on the body.
+            c = Over(c, Purple, Cover(Circle(x, y, -0.30f, gy + 0.07f, 0.11f)));
+            c = Over(c, Lilac, Cover(Circle(x, y, -0.33f, gy + 0.11f, 0.04f)));
+
+            return Ring(c, x, y);
         }
-
-        private static Color Gun(float u, float v)
-        {
-            float r = Mathf.Sqrt(u * u + v * v);
-            Color c = Background(r, new Color(0.22f, 0.45f, 0.75f), new Color(0.10f, 0.22f, 0.45f));
-            if (c.a <= 0f || r > 0.88f) return c;
-
-            Color light = new Color(0.95f, 0.92f, 1f);
-            Color beam = new Color(0.80f, 0.55f, 1f);
-
-            // Gun body: a rounded block on the left, barrel pointing right.
-            bool body = Box(u, v, -0.55f, -0.05f, -0.15f, 0.22f);
-            bool barrel = Box(u, v, -0.15f, 0.30f, 0.02f, 0.14f);
-            bool grip = Box(u, v, -0.50f, -0.30f, -0.45f, -0.05f);
-            if (body || barrel || grip) return Opaque(light);
-
-            // Beam leaving the barrel.
-            if (u > 0.30f && u < 0.78f && Mathf.Abs(v - 0.08f) < 0.035f) return Opaque(beam);
-
-            // Up arrow ("gravity flips") at the top right.
-            float ax = u - 0.50f, ay = v - 0.48f;
-            bool shaft = Mathf.Abs(ax) < 0.05f && ay > -0.22f && ay < 0.10f;
-            bool head = ay >= 0.05f && ay < 0.27f && Mathf.Abs(ax) < (0.27f - ay) * 0.9f;
-            if (shaft || head) return Opaque(beam);
-
-            // Down arrow (crossed out by the up arrow's colour) at the bottom right.
-            float bx = u - 0.50f, by = v + 0.45f;
-            bool dShaft = Mathf.Abs(bx) < 0.04f && by > -0.08f && by < 0.20f;
-            bool dHead = by <= -0.04f && by > -0.22f && Mathf.Abs(bx) < (by + 0.22f) * 0.9f;
-            if (dShaft || dHead) return Opaque(new Color(0.55f, 0.65f, 0.85f));
-
-            return c;
-        }
-
-        private static bool Box(float u, float v, float x0, float x1, float y0, float y1)
-            => u >= x0 && u <= x1 && v >= y0 && v <= y1;
-
-        private static Color Opaque(Color c) { c.a = 1f; return c; }
     }
 }
