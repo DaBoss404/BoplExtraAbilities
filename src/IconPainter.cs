@@ -34,16 +34,61 @@ namespace BoplExtraAbilities
         private static readonly Color OrangeLight = new Color(1.00f, 0.74f, 0.30f);
         private static readonly Color OrangeDark = new Color(0.80f, 0.30f, 0.05f);
 
-        /// <param name="reference">A vanilla ability icon; ours is made the same size on screen.</param>
+        /// <param name="reference">A vanilla ability icon; ours copies its size and picture layout.</param>
+        /// <remarks>
+        /// The game's ability icons live on one big picture sheet, which also holds a white circle
+        /// at a fixed spot. In matches the game tints that circle with your team colour and draws
+        /// it behind each icon. So our icons get a sheet the same size, with the same white circle
+        /// in the same spot, and the icon itself in the bottom-left corner.
+        /// </remarks>
         public static Sprite PaintIcon(Kind kind, Sprite reference)
         {
-            return Paint(reference, (u, v) =>
+            Shader2D draw = (u, v) =>
             {
-                // Shrink the drawing into the middle of the picture.
                 float x = u / IconFill, y = v / IconFill;
                 return kind == Kind.BlackHoleBomb ? BombIcon(x, y) : GunIcon(x, y);
-            }, "Icon_" + kind);
+            };
+
+            if (reference == null || reference.texture == null) return Paint(reference, draw, "Icon_" + kind);
+
+            int sheetW = reference.texture.width, sheetH = reference.texture.height;
+            int iconW = Mathf.Clamp(Mathf.RoundToInt(reference.rect.width), 16, sheetW);
+            int iconH = Mathf.Clamp(Mathf.RoundToInt(reference.rect.height), 16, sheetH);
+
+            var tex = new Texture2D(sheetW, sheetH, TextureFormat.RGBA32, false)
+            {
+                filterMode = reference.texture.filterMode,
+                wrapMode = TextureWrapMode.Clamp,
+                name = "BoplExtraAbilities_Icon_" + kind,
+            };
+            var px = new Color32[sheetW * sheetH]; // starts fully transparent
+
+            // The icon, bottom-left.
+            for (int y = 0; y < iconH; y++)
+                for (int x = 0; x < iconW; x++)
+                    px[y * sheetW + x] = draw((x + 0.5f) / iconW * 2f - 1f, (y + 0.5f) / iconH * 2f - 1f);
+
+            // The white team-colour circle, where the game looks for it.
+            float cx = TeamCircle.z * sheetW, cy = TeamCircle.w * sheetH, r = TeamCircle.x * sheetW * 1.03f;
+            int x0 = Mathf.Max(0, (int)(cx - r - 2)), x1 = Mathf.Min(sheetW - 1, (int)(cx + r + 2));
+            int y0 = Mathf.Max(0, (int)(cy - r - 2)), y1 = Mathf.Min(sheetH - 1, (int)(cy + r + 2));
+            for (int y = y0; y <= y1; y++)
+                for (int x = x0; x <= x1; x++)
+                {
+                    float d = Mathf.Sqrt((x + 0.5f - cx) * (x + 0.5f - cx) + (y + 0.5f - cy) * (y + 0.5f - cy)) - r;
+                    float a = Mathf.Clamp01(0.5f - d);
+                    if (a > 0f) px[y * sheetW + x] = new Color(1f, 1f, 1f, a);
+                }
+
+            tex.SetPixels32(px);
+            tex.Apply();
+
+            Vector2 pivot = new Vector2(reference.pivot.x / reference.rect.width, reference.pivot.y / reference.rect.height);
+            return Sprite.Create(tex, new Rect(0, 0, iconW, iconH), pivot, reference.pixelsPerUnit);
         }
+
+        /// <summary>Where the game expects the team circle on an icon sheet (radius, radius, centre x, centre y).</summary>
+        public static readonly Vector4 TeamCircle = new Vector4(0.04882813f, 0.04882813f, 0.08300781f, 0.9287109f);
 
         /// <summary>
         /// The bomb that is held and thrown. Sized to the VISIBLE part of the vanilla grenade picture

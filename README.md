@@ -21,7 +21,10 @@ Press the ability button and you turn into a ray gun, just like the game's other
 - After 10 seconds their gravity goes back to normal by itself. It also resets if they die or a new round starts.
 - Getting hit again restarts the 10 seconds (it doesn't stack).
 - Like the game's own beam, it **bounces off the water** once (not on space levels). Use it for trick shots, but careful: the bounced beam can hit **you** too.
+- It also works on **projectiles**: shoot a rocket and it turns around; shoot a grenade, arrow or other thrown thing and it flies **up**.
 - Walls block the beam. Cooldown: 6 seconds.
+
+The ability picker gets a **scroll bar** so the extra abilities fit (it follows your selection, and the mouse wheel works too).
 
 Both abilities show up in the ability picker, in **Random**, and in the between-rounds ability choice.
 

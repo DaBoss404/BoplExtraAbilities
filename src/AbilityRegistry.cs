@@ -340,30 +340,4 @@ namespace BoplExtraAbilities
         [HarmonyPrefix]
         private static void Prefix(object __instance) => ListHookHelper.AddToAllListsOn(__instance);
     }
-
-    /// <summary>
-    /// The small ability icon above a player uses a circle mask tuned for the game's own icon
-    /// sheet. Our icons are standalone pictures, so turn that mask off for them.
-    /// </summary>
-    [HarmonyPatch(typeof(AbilityReadyIndicator), nameof(AbilityReadyIndicator.SetSprite))]
-    internal static class AbilityReadyIndicator_SetSprite_Patch
-    {
-        private const string Prop = "_CircleExtents";
-
-        // The game's own value for each indicator, remembered so vanilla icons are left untouched.
-        private static readonly Dictionary<AbilityReadyIndicator, Vector4> original = new Dictionary<AbilityReadyIndicator, Vector4>();
-
-        [HarmonyPostfix]
-        private static void Postfix(AbilityReadyIndicator __instance)
-        {
-            if (__instance == null || __instance.spriteRen == null || __instance.spriteRen.sprite == null) return;
-            Material m = __instance.spriteRen.material;
-            if (!m.HasProperty(Prop)) return;
-
-            if (!original.ContainsKey(__instance)) original[__instance] = m.GetVector(Prop);
-
-            bool ours = AbilityRegistry.OurTextures.Contains(__instance.spriteRen.sprite.texture);
-            m.SetVector(Prop, ours ? Vector4.zero : original[__instance]);
-        }
-    }
 }

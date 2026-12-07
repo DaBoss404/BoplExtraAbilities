@@ -62,7 +62,7 @@ namespace BoplExtraAbilities
             dir = Vec2.Normalized(dir);
 
             var points = new System.Collections.Generic.List<Vec2> { start };
-            int victimId = Trace(start, dir, shooterId, alreadyBounced ? MaxWaterBounces : 0, points, out PlayerPhysics victimPhysics);
+            int victimId = Trace(start, dir, shooterId, alreadyBounced ? MaxWaterBounces : 0, points, out PlayerPhysics victimPhysics, out bool hitProjectile);
 
             if (victimId >= 0)
             {
@@ -76,7 +76,8 @@ namespace BoplExtraAbilities
             }
 
             AudioManager.Get()?.Play("fireRaygun");
-            GravityBeamVisual.Spawn(points, victimId >= 0);
+            if (hitProjectile) AudioManager.Get()?.Play("swap");
+            GravityBeamVisual.Spawn(points, victimId >= 0 || hitProjectile);
         }
 
         /// <summary>How many times the beam can bounce off the water (the game's own beam bounces once).</summary>
@@ -88,10 +89,11 @@ namespace BoplExtraAbilities
         /// the shooter on the way back. Adds each corner to <paramref name="points"/>.
         /// Returns the id of the player hit, or -1.
         /// </summary>
-        private static int Trace(Vec2 pos, Vec2 dir, int shooterId, int bounces, System.Collections.Generic.List<Vec2> points, out PlayerPhysics victimPhysics)
+        private static int Trace(Vec2 pos, Vec2 dir, int shooterId, int bounces, System.Collections.Generic.List<Vec2> points, out PlayerPhysics victimPhysics, out bool hitProjectile)
         {
             victimPhysics = null;
-            int mask = LayerMask.GetMask("wall", "Player", "Ability");
+            hitProjectile = false;
+            int mask = LayerMask.GetMask("wall", "Player", "Ability", "Projectile", "item");
             int wallLayer = LayerMask.NameToLayer("wall");
             Fix remaining = Range;
 
@@ -123,6 +125,14 @@ namespace BoplExtraAbilities
 
                 points.Add(end);
                 if (!hitSomething || hit.pp.fixTrans == null || hit.layer == wallLayer) return -1;
+
+                // Projectiles and thrown things: rockets get turned around, everything else falls up.
+                BoplBody thing = hit.pp.fixTrans.GetComponent<BoplBody>();
+                if (thing != null && hit.pp.fixTrans.GetComponent<PlayerPhysics>() == null)
+                {
+                    hitProjectile = ProjectileReversal.Apply(thing);
+                    return -1;
+                }
 
                 int id = GravityReversal.OwnerOf(hit.pp.fixTrans);
                 // The shooter can only be hit by their own beam after it has bounced.
@@ -237,6 +247,46 @@ namespace BoplExtraAbilities
                 c.a = fade;
                 burst.startColor = burst.endColor = c;
             }
+        }
+    }
+
+    /// <summary>
+    /// What the gravity beam does to projectiles and thrown objects (rockets, grenades, arrows...):
+    /// - Rockets (which push themselves forward) are turned around and fly back the way they came.
+    /// - Everything else has its gravity flipped for good, so it gets knocked upward and falls up.
+    /// Runs in the synced simulation, so it happens the same way for everyone online.
+    /// </summary>
+    public static class ProjectileReversal
+    {
+        /// <summary>Upward speed given to things that get their gravity flipped.</summary>
+        public static readonly Fix UpKick = (Fix)25L;
+
+        public static bool Apply(BoplBody body)
+        {
+            if (body == null || body.IsDestroyed) return false;
+
+            if (body.GetComponent<Missile>() != null)
+            {
+                // Point it the other way; its own engine then pushes it back toward the shooter.
+                body.up = new Vec2(-body.up.x, -body.up.y);
+                body.velocity = new Vec2(-body.velocity.x, -body.velocity.y);
+                return true;
+            }
+
+            Vec2 v = body.velocity;
+            if (body.gravityScale != Fix.Zero)
+            {
+                body.gravityScale = -Fix.Abs(body.gravityScale);
+                Fix up = Fix.Abs(v.y);
+                if (up < UpKick) up = UpKick;
+                body.velocity = new Vec2(v.x, up);
+            }
+            else
+            {
+                // Not affected by gravity: just send it back.
+                body.velocity = new Vec2(-v.x, -v.y);
+            }
+            return true;
         }
     }
 }
