@@ -19,16 +19,23 @@ namespace BoplExtraAbilities
     {
         public const string BlackHoleBombName = "Black Hole Bomb";
         public const string GravityGunName = "Gravity Gun";
+        public const string SlingshotName = "Slingshot";
+        public const string RewindName = "Rewind";
 
         // Seconds between uses.
         public static readonly Fix BlackHoleBombCooldown = (Fix)8L;
         public static readonly Fix GravityGunCooldown = (Fix)6L;
+        public static readonly Fix SlingshotCooldown = (Fix)5L;
+        public static readonly Fix RewindCooldown = (Fix)7L;
 
         private static bool built;
         private static bool failed;
         private static GameObject holder;
         private static NamedSprite blackHoleBombEntry;
         private static NamedSprite gravityGunEntry;
+        private static NamedSprite slingshotEntry;
+        private static NamedSprite rewindEntry;
+        private static readonly HashSet<string> OurNames = new HashSet<string> { BlackHoleBombName, GravityGunName, SlingshotName, RewindName };
 
         /// <summary>Prefab of the game's real black hole (taken from the vanilla Black Hole ability).</summary>
         internal static GameObject BlackHolePrefab;
@@ -52,7 +59,7 @@ namespace BoplExtraAbilities
             foreach (NamedSprite s in list.sprites)
             {
                 if (s.associatedGameObject != null && s.associatedGameObject == blackHoleBombBase) hasGrenade = true;
-                if (s.name == BlackHoleBombName || s.name == GravityGunName) hasOurs = true;
+                if (OurNames.Contains(s.name)) hasOurs = true;
             }
             if (hasOurs) return;
             if (!hasGrenade)
@@ -61,9 +68,12 @@ namespace BoplExtraAbilities
                 return;
             }
 
+            // Always the same order, so every player's list matches online.
             list.sprites.Add(blackHoleBombEntry);
             list.sprites.Add(gravityGunEntry);
-            Plugin.Log.LogInfo($"Added '{BlackHoleBombName}' and '{GravityGunName}' to ability list '{list.name}' (from {from}, now {list.sprites.Count} entries).");
+            list.sprites.Add(slingshotEntry);
+            list.sprites.Add(rewindEntry);
+            Plugin.Log.LogInfo($"Added the 4 new abilities to ability list '{list.name}' (from {from}, now {list.sprites.Count} entries).");
         }
 
         private static readonly HashSet<string> logged = new HashSet<string>();
@@ -137,6 +147,8 @@ namespace BoplExtraAbilities
                 blackHoleBombBase = grenadeEntry.associatedGameObject;
                 blackHoleBombEntry = BuildBlackHoleBomb(grenadeEntry);
                 gravityGunEntry = BuildGravityGun(list, grenadeEntry.sprite);
+                slingshotEntry = BuildSlingshot(list, grenadeEntry.sprite);
+                rewindEntry = BuildRewind(grenadeEntry.sprite);
                 built = true;
                 Plugin.Log.LogInfo($"Built abilities (from {from}; based on '{grenadeEntry.name}', black hole from '{BlackHolePrefab.name}').");
             }
@@ -220,6 +232,45 @@ namespace BoplExtraAbilities
             instant.cooldown = GravityGunCooldown;
             ability.AddComponent<GravityGunCaster>();
             return new NamedSprite(GravityGunName, icon, ability, true);
+        }
+
+        private static NamedSprite BuildSlingshot(NamedSpriteList list, Sprite iconSizeReference)
+        {
+            Sprite icon = IconPainter.PaintIcon(IconPainter.Kind.Slingshot, iconSizeReference);
+            OurTextures.Add(icon.texture);
+
+            // A copy of the game's "transform into a gun and aim" ability; instead of shooting,
+            // releasing launches you (see Slingshot.cs).
+            GameObject baseGun = FindGunBase(list, out string baseName);
+            if (baseGun == null) throw new System.Exception("No aimable gun ability found to build the Slingshot from.");
+
+            GameObject sling = Object.Instantiate(baseGun, holder.transform);
+            sling.name = SlingshotName; // must equal the list entry name (used for online sync)
+            SetCooldown(sling, SlingshotCooldown);
+            foreach (IGun old in sling.GetComponents<IGun>())
+            {
+                Object.DestroyImmediate((Component)old);
+            }
+            sling.AddComponent<SlingshotShooter>();
+            SlingshotVisual.SlingshotSprite = IconPainter.PaintSlingshot(MainSprite(sling));
+            sling.AddComponent<SlingshotVisual>();
+            Plugin.Log.LogInfo($"Slingshot is based on the '{baseName}' gun.");
+            return new NamedSprite(SlingshotName, icon, sling, true);
+        }
+
+        private static NamedSprite BuildRewind(Sprite iconSizeReference)
+        {
+            Sprite icon = IconPainter.PaintIcon(IconPainter.Kind.Rewind, iconSizeReference);
+            OurTextures.Add(icon.texture);
+
+            // An "instant" ability, like the game's Teleport: press and it happens (after the flashing).
+            GameObject ability = new GameObject(RewindName); // must equal the list entry name
+            ability.transform.SetParent(holder.transform, false);
+            ability.AddComponent<FixTransform>();
+            InstantAbility instant = ability.AddComponent<InstantAbility>();
+            instant.cooldown = RewindCooldown;
+            ability.AddComponent<RewindCaster>();
+            return new NamedSprite(RewindName, icon, ability, true);
         }
 
         /// <summary>Finds a vanilla "transform into a gun" ability, preferring the single-ray blink gun.</summary>

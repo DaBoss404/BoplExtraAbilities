@@ -1,6 +1,6 @@
 # Bopl Extra Abilities
 
-A Bopl Battle mod that adds two new abilities.
+A Bopl Battle mod that adds four new abilities.
 
 ## Black Hole Bomb 🌀
 Throw it like a normal grenade (hold to aim, release to throw). It's an orange bomb with a black hole in it.
@@ -21,12 +21,27 @@ Press the ability button and you turn into a ray gun, just like the game's other
 - After 10 seconds their gravity goes back to normal by itself. It also resets if they die or a new round starts.
 - Getting hit again restarts the 10 seconds (it doesn't stack).
 - Like the game's own beam, it **bounces off the water** once (not on space levels). Use it for trick shots, but careful: the bounced beam can hit **you** too.
-- It also works on **projectiles**: shoot a rocket and it turns around; shoot a grenade, arrow or other thrown thing and it flies **up**.
+- It also works on **projectiles**: shoot a rocket and it turns around; shoot a grenade, arrow or other thrown thing and its gravity flips, so it **falls up**.
 - Walls block the beam. Cooldown: 6 seconds.
 
-The ability picker gets a **scroll bar** so the extra abilities fit (it follows your selection, and the mouse wheel works too).
+## Slingshot 🪃
+Hold the ability button and you turn into a **slingshot**, with yourself loaded in the pouch.
 
-Both abilities show up in the ability picker, in **Random**, and in the between-rounds ability choice.
+- If you're in the air you drop down and **stick to the platform** you land on.
+- Aim, then let go: you're **launched** in that direction, much faster than a jump.
+- Cooldown: 5 seconds.
+
+## Rewind ⏪
+Press the ability button and you start **flashing**, like with Teleport. A see-through copy of you inside a spinning ring shows where you'll go.
+After a moment you're put back **where you were 3 seconds ago**.
+
+- If you're in another ability's form when the flashing ends (for example you turned into a gun), it waits until you're back to normal.
+- Cooldown: 7 seconds.
+
+## Ability picker
+The ability picker gets a **scroll bar** so the extra abilities fit. Grab it with the mouse and drag, click the bar to jump, use the mouse wheel, or just move the selection and it follows.
+
+All four abilities show up in the ability picker, in **Random**, and in the between-rounds ability choice.
 
 ---
 
@@ -75,15 +90,20 @@ All the settings are near the top of these files in `src\`:
 | Beam range | `GravityGun.cs` | `Range` |
 | Water bounces | `GravityGun.cs` | `MaxWaterBounces` |
 | Icon size | `IconPainter.cs` | `IconFill` |
-| Cooldowns | `AbilityRegistry.cs` | `BlackHoleBombCooldown`, `GravityGunCooldown` |
+| Slingshot launch speed | `Slingshot.cs` | `LaunchSpeed`, `LaunchPush` |
+| How far back Rewind goes | `Rewind.cs` | `SecondsBack` |
+| How long Rewind flashes first | `Rewind.cs` | `FlashSeconds` |
+| Cooldowns | `AbilityRegistry.cs` | `BlackHoleBombCooldown`, `GravityGunCooldown`, `SlingshotCooldown`, `RewindCooldown` |
 
 Rebuild after changing anything. If you play online, everyone needs the rebuilt version.
 
 ## How it works (for the curious)
 
-- `AbilityRegistry.cs` copies the game's own Grenade ability for the bomb, and builds the gun as an "instant" ability like Teleport. It then adds both to the end of the game's ability list. Online matches send abilities by name, so as long as everyone has the mod, everyone gets the same list.
+- `AbilityRegistry.cs` copies the game's own Grenade ability for the bomb, and copies one of the game's aimable ray guns for the Gravity Gun. The Slingshot is a copy of one of the game's aimable guns, and Rewind is an "instant" ability like Teleport. It then adds all four to the end of the game's ability list. Online matches send abilities by name, so as long as everyone has the mod, everyone gets the same list.
 - `BlackHoleBomb.cs` replaces the grenade's explosion with the game's real black hole, then shrinks and removes it after a few seconds.
 - `GravityGun.cs` uses the game's own collision check to see what the beam hits.
+- `Slingshot.cs` replaces the gun's shot with a launch in the aim direction, and draws the slingshot.
+- `Rewind.cs` remembers where every player was on each game tick, and moves you back after the flashing.
 - `GravityReversal.cs` flips the direction gravity is applied for affected players, timed on the game's synced clock, so it lasts exactly 10 seconds for everyone.
 - Everything that affects gameplay runs inside the game's synchronized update and uses its fixed-point numbers, so online games stay in sync. Visual effects run separately and can't cause desyncs.
 

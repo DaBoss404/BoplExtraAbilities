@@ -10,7 +10,7 @@ namespace BoplExtraAbilities
     /// </summary>
     internal static class IconPainter
     {
-        public enum Kind { BlackHoleBomb, GravityGun }
+        public enum Kind { BlackHoleBomb, GravityGun, Slingshot, Rewind }
 
         private const int Size = 256;
 
@@ -33,6 +33,12 @@ namespace BoplExtraAbilities
         private static readonly Color Orange = new Color(1.00f, 0.52f, 0.10f);
         private static readonly Color OrangeLight = new Color(1.00f, 0.74f, 0.30f);
         private static readonly Color OrangeDark = new Color(0.80f, 0.30f, 0.05f);
+        private static readonly Color Wood = new Color(0.62f, 0.38f, 0.18f);
+        private static readonly Color WoodDark = new Color(0.42f, 0.24f, 0.10f);
+        private static readonly Color Band = new Color(0.95f, 0.30f, 0.25f);
+        private static readonly Color Leather = new Color(0.30f, 0.17f, 0.08f);
+        private static readonly Color Cyan = new Color(0.35f, 0.92f, 1.00f);
+        private static readonly Color CyanDark = new Color(0.10f, 0.55f, 0.75f);
 
         /// <param name="reference">A vanilla ability icon; ours copies its size and picture layout.</param>
         /// <remarks>
@@ -46,7 +52,13 @@ namespace BoplExtraAbilities
             Shader2D draw = (u, v) =>
             {
                 float x = u / IconFill, y = v / IconFill;
-                return kind == Kind.BlackHoleBomb ? BombIcon(x, y) : GunIcon(x, y);
+                switch (kind)
+                {
+                    case Kind.BlackHoleBomb: return BombIcon(x, y);
+                    case Kind.Slingshot: return SlingshotIcon(x, y);
+                    case Kind.Rewind: return RewindIcon(x, y);
+                    default: return GunIcon(x, y);
+                }
             };
 
             if (reference == null || reference.texture == null) return Paint(reference, draw, "Icon_" + kind);
@@ -99,6 +111,37 @@ namespace BoplExtraAbilities
             Sprite s = Paint(reference, (u, v) => Bomb(u * 1.1f, v * 1.1f), "BlackHoleBomb", useVisibleBounds: true);
             return s;
         }
+
+        /// <summary>
+        /// The slingshot you turn into: a wooden Y whose prongs point in the aim direction (to the
+        /// right), with its band pulled back to a pouch on the left. Same size as the gun picture
+        /// it replaces. The pouch is at <see cref="SlingshotPouch"/> (fraction of the half-width).
+        /// </summary>
+        public static Sprite PaintSlingshot(Sprite gunReference)
+        {
+            float world = 2f;
+            if (gunReference != null)
+            {
+                Bounds b = gunReference.bounds;
+                float m = Mathf.Max(b.size.x, b.size.y);
+                if (m > 0.05f) world = m;
+            }
+            var tex = new Texture2D(Size, Size, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+                name = "BoplExtraAbilities_Slingshot",
+            };
+            var px = new Color[Size * Size];
+            for (int y = 0; y < Size; y++)
+                for (int x = 0; x < Size; x++)
+                    px[y * Size + x] = SlingshotFrame((x + 0.5f) / Size * 2f - 1f, (y + 0.5f) / Size * 2f - 1f);
+            tex.SetPixels(px);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, Size, Size), new Vector2(0.5f, 0.5f), Size / world);
+        }
+
+        public const float SlingshotPouch = -0.55f;
 
         // ------------------------------------------------------------------ drawing helpers
 
@@ -226,6 +269,93 @@ namespace BoplExtraAbilities
                 // Shine.
                 c = Over(c, Color.white, Cover(RoundBox(x, y, bx - 0.34f, by + 0.38f, 0.10f, 0.05f, 0.05f)) * 0.6f);
             }
+            return c;
+        }
+
+        /// <summary>Distance from point (x,y) to the line segment a-b.</summary>
+        private static float Segment(float x, float y, float ax, float ay, float bx, float by)
+        {
+            float px = x - ax, py = y - ay, dx = bx - ax, dy = by - ay;
+            float t = Mathf.Clamp01((px * dx + py * dy) / (dx * dx + dy * dy));
+            float ex = px - dx * t, ey = py - dy * t;
+            return Mathf.Sqrt(ex * ex + ey * ey);
+        }
+
+        /// <summary>The in-game slingshot: prongs to the right, band pulled back to the left.</summary>
+        private static Color SlingshotFrame(float x, float y)
+        {
+            Color c = Clear;
+            const float tipX = 0.62f, tipY = 0.55f, forkX = 0.10f, pouch = SlingshotPouch;
+
+            // Back band (behind the wood).
+            c = Over(c, Band, Cover(Segment(x, y, tipX, -tipY, pouch, -0.05f) - 0.035f));
+            // Wood: short stem and two prongs, with a darker outline.
+            float wood = Mathf.Min(Segment(x, y, -0.18f, 0f, forkX, 0f) - 0.09f,
+                         Mathf.Min(Segment(x, y, forkX, 0f, tipX, tipY) - 0.075f,
+                                   Segment(x, y, forkX, 0f, tipX, -tipY) - 0.075f));
+            c = Over(c, WoodDark, Cover(wood - 0.03f));
+            c = Over(c, Wood, Cover(wood));
+            c = Over(c, OrangeLight, Cover(Segment(x, y, forkX + 0.05f, 0.08f, tipX - 0.04f, tipY - 0.02f) - 0.018f) * 0.6f);
+            // Band ties on the tips.
+            c = Over(c, Leather, Cover(Circle(x, y, tipX, tipY, 0.09f)));
+            c = Over(c, Leather, Cover(Circle(x, y, tipX, -tipY, 0.09f)));
+            // Front band, and the pouch.
+            c = Over(c, Band, Cover(Segment(x, y, tipX, tipY, pouch, 0.05f) - 0.035f));
+            c = Over(c, Leather, Cover(RoundBox(x, y, pouch - 0.05f, 0f, 0.09f, 0.24f, 0.08f)));
+            return c;
+        }
+
+        /// <summary>Ability icon: a slingshot with a slime ball in the band, launching up-right.</summary>
+        private static Color SlingshotIcon(float x, float y)
+        {
+            Color c = Clear;
+            // Rotate so the slingshot points up-right.
+            float a = 0.75f, ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+            float rx = (x * ca + y * sa) * 0.95f, ry = (-x * sa + y * ca) * 0.95f;
+            Color frame = SlingshotFrame(rx + 0.05f, ry);
+            // Speed lines and a slime ball flying out.
+            for (int i = -1; i <= 1; i++)
+                c = Over(c, Navy, Cover(Segment(x, y, 0.15f + i * 0.12f, 0.45f - i * 0.12f, 0.45f + i * 0.12f, 0.75f - i * 0.12f) - 0.025f) * 0.7f);
+            c = Over(c, frame, frame.a);
+            c = Over(c, Yellow, Cover(Circle(x, y, -0.50f, -0.47f, 0.20f)));
+            c = Over(c, Color.white, Cover(Circle(x, y, -0.44f, -0.40f, 0.05f)));
+            c = Over(c, Navy, Cover(Circle(x, y, -0.54f, -0.42f, 0.035f)));
+            return c;
+        }
+
+        /// <summary>Ability icon: a clock with a backwards arrow around it.</summary>
+        private static Color RewindIcon(float x, float y)
+        {
+            Color c = Clear;
+            float r = Mathf.Sqrt(x * x + y * y);
+            float ang = Mathf.Atan2(y, x); // -pi..pi
+
+            // Clock face.
+            c = Over(c, Navy, Cover(r - 0.50f));
+            c = Over(c, Color.white, Cover(r - 0.42f));
+            for (int i = 0; i < 12; i += 3)
+            {
+                float t = i * Mathf.PI / 6f;
+                c = Over(c, Navy, Cover(Segment(x, y, Mathf.Cos(t) * 0.30f, Mathf.Sin(t) * 0.30f, Mathf.Cos(t) * 0.37f, Mathf.Sin(t) * 0.37f) - 0.025f));
+            }
+            // Hands (pointing back in time).
+            c = Over(c, Navy, Cover(Segment(x, y, 0f, 0f, 0f, 0.28f) - 0.035f));
+            c = Over(c, Navy, Cover(Segment(x, y, 0f, 0f, -0.20f, -0.05f) - 0.035f));
+            c = Over(c, Pink, Cover(r - 0.06f));
+
+            // Arrow ring: an arc from the top, round the left side, to the bottom-right,
+            // with the head pointing anticlockwise (= backwards).
+            float ring = Mathf.Abs(r - 0.70f) - 0.075f;
+            bool onArc = ang > 1.85f || ang < -0.30f; // leaves a gap at the top right
+            if (onArc) c = Over(c, Cyan, Cover(ring));
+            // Arrow head at the end of the arc (bottom right), pointing anticlockwise.
+            float ha = -0.30f, hx = Mathf.Cos(ha) * 0.70f, hy = Mathf.Sin(ha) * 0.70f;
+            float tx = -Mathf.Sin(ha), ty = Mathf.Cos(ha); // anticlockwise tangent
+            float nx = Mathf.Cos(ha), ny = Mathf.Sin(ha); // outward
+            float lx = (x - hx) * tx + (y - hy) * ty;            // along the arrow
+            float lyy = (x - hx) * nx + (y - hy) * ny;           // across it
+            float head = Mathf.Max(-lx - 0.02f, Mathf.Abs(lyy) * 1.1f + lx * 0.9f - 0.20f);
+            c = Over(c, Cyan, Cover(head));
             return c;
         }
 

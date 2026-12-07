@@ -253,14 +253,11 @@ namespace BoplExtraAbilities
     /// <summary>
     /// What the gravity beam does to projectiles and thrown objects (rockets, grenades, arrows...):
     /// - Rockets (which push themselves forward) are turned around and fly back the way they came.
-    /// - Everything else has its gravity flipped for good, so it gets knocked upward and falls up.
+    /// - Everything else has its gravity flipped for good, so it falls up instead of down.
     /// Runs in the synced simulation, so it happens the same way for everyone online.
     /// </summary>
     public static class ProjectileReversal
     {
-        /// <summary>Upward speed given to things that get their gravity flipped.</summary>
-        public static readonly Fix UpKick = (Fix)25L;
-
         public static bool Apply(BoplBody body)
         {
             if (body == null || body.IsDestroyed) return false;
@@ -274,12 +271,11 @@ namespace BoplExtraAbilities
             }
 
             Vec2 v = body.velocity;
-            if (body.gravityScale != Fix.Zero)
+            Fix g = LiveGravity(body);
+            if (g != Fix.Zero)
             {
-                body.gravityScale = -Fix.Abs(body.gravityScale);
-                Fix up = Fix.Abs(v.y);
-                if (up < UpKick) up = UpKick;
-                body.velocity = new Vec2(v.x, up);
+                // Flip its gravity for good: from now on it falls UP instead of down.
+                SetLiveGravity(body, -g);
             }
             else
             {
@@ -287,6 +283,42 @@ namespace BoplExtraAbilities
                 body.velocity = new Vec2(-v.x, -v.y);
             }
             return true;
+        }
+    
+        // A thrown object copies its gravity into the physics engine when it is created, so
+        // changing BoplBody.gravityScale afterwards does nothing. These read and write the
+        // engine's live copy.
+
+        private static Fix LiveGravity(BoplBody body)
+        {
+            IPhysicsCollider col = body.GetComponent<IPhysicsCollider>();
+            if (col == null || !col.initHasBeenCalled) return body.gravityScale;
+            PhysicsBody pb = col.GetBody();
+            return pb.IsComposite() ? pb.compositeParent.combinedBody.gravityScale : pb.gravityScale;
+        }
+
+        public static void SetLiveGravity(BoplBody body, Fix gravity)
+        {
+            body.gravityScale = gravity; // for anything that copies it again later
+            IPhysicsCollider col = body.GetComponent<IPhysicsCollider>();
+            if (col == null || !col.initHasBeenCalled) return;
+
+            DetPhysics det = DetPhysics.Get();
+            int id = col.GetPhysicsParent().instanceId;
+            if (col is DPhysicsCircle)
+            {
+                int i = det.circles.ColliderIndex(id);
+                if (i < 0) return;
+                if (det.circles.physicsBodies[i].IsComposite()) det.circles.physicsBodies[i].compositeParent.combinedBody.gravityScale = gravity;
+                else det.circles.physicsBodies[i].gravityScale = gravity;
+            }
+            else if (col is DPhysicsBox)
+            {
+                int i = det.boxes.ColliderIndex(id);
+                if (i < 0) return;
+                if (det.boxes.physicsBodies[i].IsComposite()) det.boxes.physicsBodies[i].compositeParent.combinedBody.gravityScale = gravity;
+                else det.boxes.physicsBodies[i].gravityScale = gravity;
+            }
         }
     }
 }

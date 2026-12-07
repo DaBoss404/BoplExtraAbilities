@@ -10,7 +10,8 @@ namespace BoplExtraAbilities
     ///
     /// - It scrolls by itself to keep the selected ability visible (keyboard and controller).
     /// - The mouse wheel scrolls it too.
-    /// - A slim scroll bar on the right shows where you are.
+    /// - A scroll bar on the right shows where you are; you can grab and drag it with the mouse,
+    ///   or click the bar to jump there.
     /// - Icons that are scrolled out of the panel are hidden, so nothing sticks out of it.
     ///
     /// The game lays out the picker once, when it opens. This only shifts those icons up and
@@ -30,6 +31,9 @@ namespace BoplExtraAbilities
 
         private RectTransform track;
         private RectTransform thumb;
+        private Camera uiCamera;
+        private bool dragging;
+        private float dragGrabOffset; // where on the thumb it was grabbed
 
         public static void Attach(AbilityGrid grid)
         {
@@ -63,6 +67,8 @@ namespace BoplExtraAbilities
             }
 
             BuildScrollBar(r);
+            Canvas canvas = GetComponentInParent<Canvas>();
+            if (canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay) uiCamera = canvas.worldCamera;
             Plugin.Log.LogInfo($"Ability picker: {grid.grid.Length} abilities, made scrollable.");
         }
 
@@ -70,7 +76,7 @@ namespace BoplExtraAbilities
         {
             float half = grid.entrySize * 0.5f;
             float height = viewTop - viewBottom;
-            float width = Mathf.Max(6f, grid.entrySize * 0.12f);
+            float width = Mathf.Max(10f, grid.entrySize * 0.22f);
             // Right-hand edge of the right-most column.
             float rightX = float.MinValue;
             foreach (AbilityGridEntry e in grid.grid) rightX = Mathf.Max(rightX, e.rectTrans.anchoredPosition.x);
@@ -97,8 +103,35 @@ namespace BoplExtraAbilities
             rt.sizeDelta = new Vector2(width, height);
             Image img = go.GetComponent<Image>();
             img.color = color;
-            img.raycastTarget = false;
+            img.raycastTarget = false; // we read the mouse ourselves, so the bar never blocks the game's own clicks
             return rt;
+        }
+
+        /// <summary>Grab the thumb and drag it, or click the bar to jump to that spot.</summary>
+        private void HandleDrag(Mouse mouse)
+        {
+            if (track == null || thumb == null) return;
+            Vector2 screen = mouse.position.ReadValue();
+
+            if (mouse.leftButton.wasPressedThisFrame
+                && RectTransformUtility.RectangleContainsScreenPoint(track, screen, uiCamera))
+            {
+                dragging = true;
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(thumb, screen, uiCamera, out Vector2 onThumb);
+                // Grabbed the thumb: keep that spot under the mouse. Clicked the bar: centre the thumb there.
+                dragGrabOffset = Mathf.Abs(onThumb.y) <= thumb.sizeDelta.y / 2f ? onThumb.y : 0f;
+            }
+            if (!mouse.leftButton.isPressed) dragging = false;
+            if (!dragging) return;
+
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(track, screen, uiCamera, out Vector2 onTrack);
+            float travel = track.sizeDelta.y - thumb.sizeDelta.y;
+            if (travel <= 0f) return;
+            // Thumb centre: top of travel = scroll 0, bottom = max scroll.
+            float centre = onTrack.y - dragGrabOffset;
+            float t = Mathf.Clamp01((travel / 2f - centre) / travel);
+            targetScroll = t * maxScroll;
+            lastSelected = Mathf.Clamp(grid.SelectedIcon, 0, grid.grid.Length - 1); // don't snap back to the selection
         }
 
         private void LateUpdate()
@@ -116,16 +149,20 @@ namespace BoplExtraAbilities
                 if (y - half < viewBottom) targetScroll += viewBottom - (y - half);
             }
 
-            // Mouse wheel.
             Mouse mouse = Mouse.current;
-            if (mouse != null && grid.isActive)
+            if (mouse != null)
             {
-                float wheel = mouse.scroll.ReadValue().y;
-                if (Mathf.Abs(wheel) > 0.01f) targetScroll -= Mathf.Sign(wheel) * grid.entrySize;
+                // Mouse wheel.
+                if (grid.isActive)
+                {
+                    float wheel = mouse.scroll.ReadValue().y;
+                    if (Mathf.Abs(wheel) > 0.01f) targetScroll -= Mathf.Sign(wheel) * grid.entrySize;
+                }
+                HandleDrag(mouse);
             }
 
             targetScroll = Mathf.Clamp(targetScroll, 0f, maxScroll);
-            scroll = Mathf.Lerp(scroll, targetScroll, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 14f));
+            scroll = dragging ? targetScroll : Mathf.Lerp(scroll, targetScroll, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 14f));
             if (Mathf.Abs(scroll - targetScroll) < 0.1f) scroll = targetScroll;
 
             // Move the icons; hide the ones outside the panel.
