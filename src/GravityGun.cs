@@ -49,8 +49,20 @@ namespace BoplExtraAbilities
             Fix startOffset = (Fix)2L * shooter.Scale;
             Vec2 start = origin + dir * startOffset;
 
+            FireBeam(start, dir, shooterId, alreadyBounced: false);
+        }
+
+        /// <summary>
+        /// Fires the gravity beam from <paramref name="start"/>: finds who it hits, flips their gravity,
+        /// plays the sounds and shows the beam. Used by both the aimable gun and the instant fallback.
+        /// </summary>
+        public static void FireBeam(Vec2 start, Vec2 dir, int shooterId, bool alreadyBounced)
+        {
+            if (Vec2.SqrMagnitude(dir) < (Fix)0.0001f) dir = Vec2.up;
+            dir = Vec2.Normalized(dir);
+
             var points = new System.Collections.Generic.List<Vec2> { start };
-            int victimId = Trace(start, dir, shooterId, points, out PlayerPhysics victimPhysics);
+            int victimId = Trace(start, dir, shooterId, alreadyBounced ? MaxWaterBounces : 0, points, out PlayerPhysics victimPhysics);
 
             if (victimId >= 0)
             {
@@ -76,13 +88,12 @@ namespace BoplExtraAbilities
         /// the shooter on the way back. Adds each corner to <paramref name="points"/>.
         /// Returns the id of the player hit, or -1.
         /// </summary>
-        private static int Trace(Vec2 pos, Vec2 dir, int shooterId, System.Collections.Generic.List<Vec2> points, out PlayerPhysics victimPhysics)
+        private static int Trace(Vec2 pos, Vec2 dir, int shooterId, int bounces, System.Collections.Generic.List<Vec2> points, out PlayerPhysics victimPhysics)
         {
             victimPhysics = null;
             int mask = LayerMask.GetMask("wall", "Player", "Ability");
             int wallLayer = LayerMask.NameToLayer("wall");
             Fix remaining = Range;
-            int bounces = 0;
 
             while (remaining > Fix.Zero)
             {
@@ -121,6 +132,21 @@ namespace BoplExtraAbilities
                 return id;
             }
             return -1;
+        }
+    }
+
+    /// <summary>
+    /// The Gravity Gun as a real gun: plugs into the game's own "turn into a gun and aim" ability
+    /// (the one its ray guns use). The game handles transforming, aiming, moving and the firing
+    /// animation; when it fires it calls Shoot here, and we fire the gravity beam instead of the
+    /// original ray.
+    /// </summary>
+    public class GravityGunShooter : MonoBehaviour, IGun
+    {
+        public void Shoot(Vec2 firepoint, Vec2 direction, ref bool hasFired, int playerId, bool alreadyHitWater)
+        {
+            hasFired = true;
+            GravityGunCaster.FireBeam(firepoint, direction, playerId, alreadyHitWater);
         }
     }
 

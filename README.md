@@ -3,7 +3,7 @@
 A Bopl Battle mod that adds two new abilities.
 
 ## Black Hole Bomb 🌀
-Throw it like a normal grenade (hold to aim, release to throw). It's a purple bomb with a swirl on it.
+Throw it like a normal grenade (hold to aim, release to throw). It's an orange bomb with a black hole in it.
 It goes off when it **hits something** or after **2.5 seconds**, and opens a **black hole** where it lands.
 
 - It's the game's real black hole: same swirling look, same dark center, same sounds.
@@ -14,7 +14,7 @@ It goes off when it **hits something** or after **2.5 seconds**, and opens a **b
 - Cooldown: 8 seconds.
 
 ## Gravity Gun 🔫
-Aim and press the ability button. It fires a purple beam straight away.
+Press the ability button and you turn into a ray gun, just like the game's other guns. Aim, then let go of the button to fire a purple beam.
 
 - If the beam hits another player, their **gravity flips upside down for exactly 10 seconds**. They fall *up*, and can stick to and walk on ceilings.
 - A spinning purple ring with an up-arrow shows who is affected. It blinks during the last 2 seconds.

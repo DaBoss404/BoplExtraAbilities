@@ -136,7 +136,7 @@ namespace BoplExtraAbilities
 
                 blackHoleBombBase = grenadeEntry.associatedGameObject;
                 blackHoleBombEntry = BuildBlackHoleBomb(grenadeEntry);
-                gravityGunEntry = BuildGravityGun(grenadeEntry.sprite);
+                gravityGunEntry = BuildGravityGun(list, grenadeEntry.sprite);
                 built = true;
                 Plugin.Log.LogInfo($"Built abilities (from {from}; based on '{grenadeEntry.name}', black hole from '{BlackHolePrefab.name}').");
             }
@@ -189,19 +189,58 @@ namespace BoplExtraAbilities
             return new NamedSprite(BlackHoleBombName, icon, ability, true);
         }
 
-        private static NamedSprite BuildGravityGun(Sprite iconSizeReference)
+        private static NamedSprite BuildGravityGun(NamedSpriteList list, Sprite iconSizeReference)
         {
-            // An "instant" ability: pressing the button fires immediately, like vanilla Teleport.
+            Sprite icon = IconPainter.PaintIcon(IconPainter.Kind.GravityGun, iconSizeReference);
+            OurTextures.Add(icon.texture);
+
+            // Preferred: a copy of one of the game's aimable ray guns (you turn into the gun, aim,
+            // and release to fire), with its shot swapped for the gravity beam.
+            GameObject baseGun = FindGunBase(list, out string baseName);
+            if (baseGun != null)
+            {
+                GameObject gun = Object.Instantiate(baseGun, holder.transform);
+                gun.name = GravityGunName; // must equal the list entry name (used for online sync)
+                SetCooldown(gun, GravityGunCooldown);
+                foreach (IGun old in gun.GetComponents<IGun>())
+                {
+                    Object.DestroyImmediate((Component)old);
+                }
+                gun.AddComponent<GravityGunShooter>();
+                Plugin.Log.LogInfo($"Gravity Gun is based on the '{baseName}' gun.");
+                return new NamedSprite(GravityGunName, icon, gun, true);
+            }
+
+            // Fallback: an "instant" ability that fires straight away in the aim direction.
+            Plugin.Log.LogWarning("No aimable gun found to base the Gravity Gun on; using the instant version.");
             GameObject ability = new GameObject(GravityGunName);
             ability.transform.SetParent(holder.transform, false);
             ability.AddComponent<FixTransform>();
             InstantAbility instant = ability.AddComponent<InstantAbility>();
             instant.cooldown = GravityGunCooldown;
             ability.AddComponent<GravityGunCaster>();
-
-            Sprite icon = IconPainter.PaintIcon(IconPainter.Kind.GravityGun, iconSizeReference);
-            OurTextures.Add(icon.texture);
             return new NamedSprite(GravityGunName, icon, ability, true);
+        }
+
+        /// <summary>Finds a vanilla "transform into a gun" ability, preferring the single-ray blink gun.</summary>
+        private static GameObject FindGunBase(NamedSpriteList list, out string name)
+        {
+            GameObject best = null;
+            name = null;
+            int bestScore = 0;
+            foreach (NamedSprite s in list.sprites)
+            {
+                GameObject go = s.associatedGameObject;
+                if (go == null || go.GetComponent<GunTransform>() == null) continue;
+                IGun gun = go.GetComponent<IGun>();
+                if (gun == null) continue;
+
+                int score = 1;
+                if (gun is ShootQuantum) score = 3;          // one straight ray, bounces off water
+                else if (gun is ShootScaleChange) score = 2;
+                if (score > bestScore) { bestScore = score; best = go; name = s.name; }
+            }
+            return best;
         }
 
         /// <summary>The picture an object shows: its own renderer if it has one, else the first one found.</summary>

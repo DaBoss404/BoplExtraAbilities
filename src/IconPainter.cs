@@ -4,8 +4,9 @@ namespace BoplExtraAbilities
 {
     /// <summary>
     /// Draws the mod's pictures in code, so it needs no image files:
-    /// the two ability icons, and the purple bomb used for the Black Hole Bomb.
-    /// Flat colours, simple round shapes and a thin navy ring, to match the game's own icons.
+    /// the two ability icons, and the orange bomb used for the Black Hole Bomb.
+    /// Flat colours and simple round shapes, to match the game's own icons
+    /// (the game draws the ring around ability icons itself).
     /// </summary>
     internal static class IconPainter
     {
@@ -17,7 +18,7 @@ namespace BoplExtraAbilities
         /// How much of the picture the round icon fills. The game's own icon pictures have empty
         /// space around the circle, so ours must too, or they show up much bigger than the rest.
         /// </summary>
-        public const float IconFill = 0.56f;
+        public const float IconFill = 0.68f;
 
         // Colours picked to sit with the game's palette.
         private static readonly Color Navy = new Color(0.09f, 0.27f, 0.47f);
@@ -29,6 +30,9 @@ namespace BoplExtraAbilities
         private static readonly Color YellowShade = new Color(0.92f, 0.62f, 0.10f);
         private static readonly Color Pink = new Color(1.00f, 0.38f, 0.78f);
         private static readonly Color Spark = new Color(1.00f, 0.75f, 0.25f);
+        private static readonly Color Orange = new Color(1.00f, 0.52f, 0.10f);
+        private static readonly Color OrangeLight = new Color(1.00f, 0.74f, 0.30f);
+        private static readonly Color OrangeDark = new Color(0.80f, 0.30f, 0.05f);
 
         /// <param name="reference">A vanilla ability icon; ours is made the same size on screen.</param>
         public static Sprite PaintIcon(Kind kind, Sprite reference)
@@ -41,17 +45,21 @@ namespace BoplExtraAbilities
             }, "Icon_" + kind);
         }
 
-        /// <summary>The bomb that is held and thrown, same size as the vanilla grenade it replaces.</summary>
+        /// <summary>
+        /// The bomb that is held and thrown. Sized to the VISIBLE part of the vanilla grenade picture
+        /// (its picture has empty space around it), so it matches the grenade's size and hitbox.
+        /// </summary>
         public static Sprite PaintBomb(Sprite reference)
         {
-            return Paint(reference, (u, v) => Bomb(u / 0.9f, v / 0.9f, withSwirl: true), "BlackHoleBomb");
+            Sprite s = Paint(reference, (u, v) => Bomb(u * 1.1f, v * 1.1f), "BlackHoleBomb", useVisibleBounds: true);
+            return s;
         }
 
         // ------------------------------------------------------------------ drawing helpers
 
         private delegate Color Shader2D(float u, float v);
 
-        private static Sprite Paint(Sprite reference, Shader2D draw, string name)
+        private static Sprite Paint(Sprite reference, Shader2D draw, string name, bool useVisibleBounds = false)
         {
             var tex = new Texture2D(Size, Size, TextureFormat.RGBA32, false)
             {
@@ -78,9 +86,29 @@ namespace BoplExtraAbilities
             Vector2 pivot = new Vector2(0.5f, 0.5f);
             if (reference != null && reference.rect.width > 0f)
             {
-                // Same size in the world as the picture we replace.
-                ppu = Size / (reference.rect.width / reference.pixelsPerUnit);
-                pivot = new Vector2(reference.pivot.x / reference.rect.width, reference.pivot.y / reference.rect.height);
+                float rectWorld = reference.rect.width / reference.pixelsPerUnit;
+                float worldSize = rectWorld;
+                if (useVisibleBounds)
+                {
+                    // bounds = the drawn part only (when the game trimmed the picture's empty space).
+                    Bounds vis = reference.bounds;
+                    float visSize = Mathf.Max(vis.size.x, vis.size.y);
+                    if (visSize > 0f && visSize < rectWorld * 0.95f)
+                    {
+                        worldSize = visSize;
+                        pivot = new Vector2(0.5f - vis.center.x / visSize, 0.5f - vis.center.y / visSize);
+                    }
+                    else
+                    {
+                        worldSize = rectWorld * 0.55f; // no trim info: assume the usual empty border
+                    }
+                    Plugin.Log.LogInfo($"Grenade picture: {rectWorld:0.00} wide, visible part {visSize:0.00}; bomb drawn {worldSize:0.00} wide.");
+                }
+                else
+                {
+                    pivot = new Vector2(reference.pivot.x / reference.rect.width, reference.pivot.y / reference.rect.height);
+                }
+                ppu = Size / worldSize;
             }
             return Sprite.Create(tex, new Rect(0, 0, Size, Size), pivot, ppu);
         }
@@ -112,58 +140,46 @@ namespace BoplExtraAbilities
             return outside + Mathf.Min(Mathf.Max(dx, dy), 0f) - rad;
         }
 
-        /// <summary>Thin navy ring like the one around the game's icons.</summary>
-        private static Color Ring(Color c, float x, float y)
-        {
-            float r = Mathf.Sqrt(x * x + y * y);
-            return Over(c, Navy, Cover(Mathf.Abs(r - 0.93f) - 0.045f));
-        }
-
         // ------------------------------------------------------------------ pictures
 
-        private static Color BombIcon(float x, float y)
-        {
-            Color c = Bomb(x * 0.95f, y * 0.95f, withSwirl: true);
-            return Ring(c, x, y);
-        }
+        private static Color BombIcon(float x, float y) => Bomb(x, y);
 
-        /// <summary>Round purple bomb with a black-hole swirl on it, a fuse and a spark.</summary>
-        private static Color Bomb(float x, float y, bool withSwirl)
+        /// <summary>Round orange bomb with a black hole in it, a fuse and a spark.</summary>
+        private static Color Bomb(float x, float y)
         {
             Color c = Clear;
-            const float bx = -0.06f, by = -0.08f, br = 0.66f;
+            const float bx = -0.06f, by = -0.08f, br = 0.70f;
 
             // Fuse cap and fuse.
-            c = Over(c, Navy, Cover(RoundBox(x, y, 0.36f, 0.50f, 0.14f, 0.10f, 0.04f)));
-            float fuse = Mathf.Abs(Circle(x, y, 0.72f, 0.48f, 0.26f)) - 0.035f;
-            if (x > 0.46f && y > 0.56f) c = Over(c, new Color(0.55f, 0.40f, 0.25f), Cover(fuse));
+            c = Over(c, Navy, Cover(RoundBox(x, y, 0.38f, 0.52f, 0.14f, 0.10f, 0.04f)));
+            float fuse = Mathf.Abs(Circle(x, y, 0.74f, 0.50f, 0.26f)) - 0.035f;
+            if (x > 0.48f && y > 0.58f) c = Over(c, new Color(0.55f, 0.40f, 0.25f), Cover(fuse));
             // Spark at the end of the fuse.
-            float sx = x - 0.80f, sy = y - 0.74f;
+            float sx = x - 0.82f, sy = y - 0.76f;
             float star = Mathf.Sqrt(sx * sx + sy * sy) - (0.10f + 0.05f * Mathf.Cos(Mathf.Atan2(sy, sx) * 5f));
             c = Over(c, Spark, Cover(star));
-            c = Over(c, Color.white, Cover(Circle(x, y, 0.80f, 0.74f, 0.04f)));
+            c = Over(c, Color.white, Cover(Circle(x, y, 0.82f, 0.76f, 0.04f)));
 
-            // Body.
+            // Orange body.
             float body = Circle(x, y, bx, by, br);
-            c = Over(c, DeepPurple, Cover(body));
+            c = Over(c, Orange, Cover(body));
             if (body < 0f)
             {
                 float px = x - bx, py = y - by;
                 float r = Mathf.Sqrt(px * px + py * py) / br;
+                float angle = Mathf.Atan2(py, px);
 
-                if (withSwirl)
-                {
-                    // Spiral arms winding into a dark centre.
-                    float angle = Mathf.Atan2(py, px);
-                    float spiral = Mathf.Sin(angle * 3f + Mathf.Log(r + 0.04f) * 6.5f);
-                    float arms = Mathf.SmoothStep(0.35f, 0.95f, spiral) * Mathf.SmoothStep(0.95f, 0.35f, r);
-                    c = Over(c, Purple, arms);
-                    c = Over(c, Lilac, Cover(Mathf.Abs(r - 0.36f) * br - 0.03f) * 0.9f);
-                    c = Over(c, Void, Cover((r - 0.31f) * br));
-                }
+                // Darker orange swirl streaks being pulled into the hole.
+                float spiral = Mathf.Sin(angle * 3f + Mathf.Log(r + 0.04f) * 6.5f);
+                float arms = Mathf.SmoothStep(0.45f, 0.95f, spiral) * Mathf.SmoothStep(0.95f, 0.5f, r);
+                c = Over(c, OrangeDark, arms * 0.8f);
+
+                // Glowing rim around the black hole, then the black centre.
+                c = Over(c, OrangeLight, Cover(Mathf.Abs(r - 0.50f) * br - 0.05f));
+                c = Over(c, Void, Cover((r - 0.45f) * br));
 
                 // Shine.
-                c = Over(c, new Color(1f, 1f, 1f, 1f), Cover(RoundBox(x, y, bx - 0.30f, by + 0.34f, 0.10f, 0.05f, 0.05f)) * 0.55f);
+                c = Over(c, Color.white, Cover(RoundBox(x, y, bx - 0.34f, by + 0.38f, 0.10f, 0.05f, 0.05f)) * 0.6f);
             }
             return c;
         }
@@ -198,7 +214,7 @@ namespace BoplExtraAbilities
             c = Over(c, Purple, Cover(Circle(x, y, -0.30f, gy + 0.07f, 0.11f)));
             c = Over(c, Lilac, Cover(Circle(x, y, -0.33f, gy + 0.11f, 0.04f)));
 
-            return Ring(c, x, y);
+            return c;
         }
     }
 }
