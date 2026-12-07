@@ -146,7 +146,11 @@ namespace BoplExtraAbilities
     internal static class Player_UpdatePlayer_Patch
     {
         [HarmonyPostfix]
-        private static void Postfix(Player __instance) => Rewind.Tick(__instance);
+        private static void Postfix(Player __instance)
+        {
+            try { Rewind.Tick(__instance); }
+            catch (System.Exception e) { AbilityRegistry.LogOnce("rewindTick", "Rewind error: " + e); }
+        }
     }
 
     [HarmonyPatch(typeof(Updater), nameof(Updater.PreLevelLoad))]

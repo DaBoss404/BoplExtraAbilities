@@ -31,10 +31,8 @@ namespace BoplExtraAbilities
         private static bool built;
         private static bool failed;
         private static GameObject holder;
-        private static NamedSprite blackHoleBombEntry;
-        private static NamedSprite gravityGunEntry;
-        private static NamedSprite slingshotEntry;
-        private static NamedSprite rewindEntry;
+        // The abilities that were built successfully, in a fixed order.
+        private static readonly List<NamedSprite> entries = new List<NamedSprite>();
         private static readonly HashSet<string> OurNames = new HashSet<string> { BlackHoleBombName, GravityGunName, SlingshotName, RewindName };
 
         /// <summary>Prefab of the game's real black hole (taken from the vanilla Black Hole ability).</summary>
@@ -69,11 +67,8 @@ namespace BoplExtraAbilities
             }
 
             // Always the same order, so every player's list matches online.
-            list.sprites.Add(blackHoleBombEntry);
-            list.sprites.Add(gravityGunEntry);
-            list.sprites.Add(slingshotEntry);
-            list.sprites.Add(rewindEntry);
-            Plugin.Log.LogInfo($"Added the 4 new abilities to ability list '{list.name}' (from {from}, now {list.sprites.Count} entries).");
+            list.sprites.AddRange(entries);
+            Plugin.Log.LogInfo($"Added {entries.Count} new abilities to ability list '{list.name}' (from {from}, now {list.sprites.Count} entries).");
         }
 
         private static readonly HashSet<string> logged = new HashSet<string>();
@@ -145,10 +140,11 @@ namespace BoplExtraAbilities
                 Object.DontDestroyOnLoad(holder);
 
                 blackHoleBombBase = grenadeEntry.associatedGameObject;
-                blackHoleBombEntry = BuildBlackHoleBomb(grenadeEntry);
-                gravityGunEntry = BuildGravityGun(list, grenadeEntry.sprite);
-                slingshotEntry = BuildSlingshot(list, grenadeEntry.sprite);
-                rewindEntry = BuildRewind(grenadeEntry.sprite);
+                // Each ability is built on its own: if one fails, the others still work.
+                TryBuild(BlackHoleBombName, () => BuildBlackHoleBomb(grenadeEntry));
+                TryBuild(GravityGunName, () => BuildGravityGun(list, grenadeEntry.sprite));
+                TryBuild(SlingshotName, () => BuildSlingshot(list, grenadeEntry.sprite));
+                TryBuild(RewindName, () => BuildRewind(grenadeEntry.sprite));
                 built = true;
                 Plugin.Log.LogInfo($"Built abilities (from {from}; based on '{grenadeEntry.name}', black hole from '{BlackHolePrefab.name}').");
             }
@@ -156,6 +152,19 @@ namespace BoplExtraAbilities
             {
                 failed = true;
                 Plugin.Log.LogError("Could not build the new abilities, they will be disabled: " + e);
+            }
+        }
+
+        private static void TryBuild(string name, System.Func<NamedSprite> build)
+        {
+            try
+            {
+                entries.Add(build());
+                Plugin.Log.LogInfo($"Built '{name}'.");
+            }
+            catch (System.Exception e)
+            {
+                Plugin.Log.LogError($"Could not build '{name}', it will be left out: {e}");
             }
         }
 
