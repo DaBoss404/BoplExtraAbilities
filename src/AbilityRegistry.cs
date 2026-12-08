@@ -19,21 +19,20 @@ namespace BoplExtraAbilities
     {
         public const string BlackHoleBombName = "Black Hole Bomb";
         public const string GravityGunName = "Gravity Gun";
-        public const string SlingshotName = "Slingshot";
-        public const string RewindName = "Rewind";
+        public const string GauntletName = "Gauntlet";
 
         // Seconds between uses.
         public static readonly Fix BlackHoleBombCooldown = (Fix)8L;
         public static readonly Fix GravityGunCooldown = (Fix)6L;
-        public static readonly Fix SlingshotCooldown = (Fix)5L;
-        public static readonly Fix RewindCooldown = (Fix)7L;
+        /// <summary>The Gauntlet's long charge-up. It only starts charging once you've got a kill that round.</summary>
+        public static readonly Fix GauntletCooldown = (Fix)30L;
 
         private static bool built;
         private static bool failed;
         private static GameObject holder;
         // The abilities that were built successfully, in a fixed order.
         private static readonly List<NamedSprite> entries = new List<NamedSprite>();
-        private static readonly HashSet<string> OurNames = new HashSet<string> { BlackHoleBombName, GravityGunName, SlingshotName, RewindName };
+        private static readonly HashSet<string> OurNames = new HashSet<string> { BlackHoleBombName, GravityGunName, GauntletName };
 
         /// <summary>Prefab of the game's real black hole (taken from the vanilla Black Hole ability).</summary>
         internal static GameObject BlackHolePrefab;
@@ -143,8 +142,7 @@ namespace BoplExtraAbilities
                 // Each ability is built on its own: if one fails, the others still work.
                 TryBuild(BlackHoleBombName, () => BuildBlackHoleBomb(grenadeEntry));
                 TryBuild(GravityGunName, () => BuildGravityGun(list, grenadeEntry.sprite));
-                TryBuild(SlingshotName, () => BuildSlingshot(list, grenadeEntry.sprite));
-                TryBuild(RewindName, () => BuildRewind(grenadeEntry.sprite));
+                TryBuild(GauntletName, () => BuildGauntlet(list, grenadeEntry.sprite));
                 built = true;
                 Plugin.Log.LogInfo($"Built abilities (from {from}; based on '{grenadeEntry.name}', black hole from '{BlackHolePrefab.name}').");
             }
@@ -243,43 +241,46 @@ namespace BoplExtraAbilities
             return new NamedSprite(GravityGunName, icon, ability, true);
         }
 
-        private static NamedSprite BuildSlingshot(NamedSpriteList list, Sprite iconSizeReference)
+        private static NamedSprite BuildGauntlet(NamedSpriteList list, Sprite iconSizeReference)
         {
-            Sprite icon = IconPainter.PaintIcon(IconPainter.Kind.Slingshot, iconSizeReference);
+            Sprite icon = IconPainter.PaintIcon(IconPainter.Kind.Gauntlet, iconSizeReference);
             OurTextures.Add(icon.texture);
 
-            // A copy of the game's "transform into a gun and aim" ability; instead of shooting,
-            // releasing launches you (see Slingshot.cs).
-            GameObject baseGun = FindGunBase(list, out string baseName);
-            if (baseGun == null) throw new System.Exception("No aimable gun ability found to build the Slingshot from.");
-
-            GameObject sling = Object.Instantiate(baseGun, holder.transform);
-            sling.name = SlingshotName; // must equal the list entry name (used for online sync)
-            SetCooldown(sling, SlingshotCooldown);
-            foreach (IGun old in sling.GetComponents<IGun>())
+            // A copy of the game's Time Stop ability (you transform, float in place and channel),
+            // but what it casts at the end is the snap instead of the time stop.
+            GameObject baseSpell = null;
+            string baseName = null;
+            foreach (NamedSprite s in list.sprites)
             {
-                Object.DestroyImmediate((Component)old);
+                CastSpell cs = s.associatedGameObject != null ? s.associatedGameObject.GetComponent<CastSpell>() : null;
+                if (cs != null && cs.spell != null && cs.spell.GetComponent<TimeStop>() != null)
+                {
+                    baseSpell = s.associatedGameObject;
+                    baseName = s.name;
+                    break;
+                }
             }
-            sling.AddComponent<SlingshotShooter>();
-            SlingshotVisual.SlingshotSprite = IconPainter.PaintSlingshot(MainSprite(sling));
-            sling.AddComponent<SlingshotVisual>();
-            Plugin.Log.LogInfo($"Slingshot is based on the '{baseName}' gun.");
-            return new NamedSprite(SlingshotName, icon, sling, true);
-        }
+            if (baseSpell == null) throw new System.Exception("The Time Stop ability wasn't found, so the Gauntlet can't be built.");
 
-        private static NamedSprite BuildRewind(Sprite iconSizeReference)
-        {
-            Sprite icon = IconPainter.PaintIcon(IconPainter.Kind.Rewind, iconSizeReference);
-            OurTextures.Add(icon.texture);
+            GameObject snapPrefab = new GameObject("GauntletSnap");
+            snapPrefab.transform.SetParent(holder.transform, false);
+            snapPrefab.AddComponent<FixTransform>();
+            snapPrefab.AddComponent<GauntletSnap>();
 
-            // An "instant" ability, like the game's Teleport: press and it happens (after the flashing).
-            GameObject ability = new GameObject(RewindName); // must equal the list entry name
-            ability.transform.SetParent(holder.transform, false);
-            ability.AddComponent<FixTransform>();
-            InstantAbility instant = ability.AddComponent<InstantAbility>();
-            instant.cooldown = RewindCooldown;
-            ability.AddComponent<RewindCaster>();
-            return new NamedSprite(RewindName, icon, ability, true);
+            GameObject gauntlet = Object.Instantiate(baseSpell, holder.transform);
+            gauntlet.name = GauntletName; // must equal the list entry name (used for online sync)
+            SetCooldown(gauntlet, GauntletCooldown);
+            CastSpell spell = gauntlet.GetComponent<CastSpell>();
+            spell.spell = snapPrefab;
+            spell.onlyCastableOnce = false;
+            spell.soundEffectOnCast = "lightning";
+
+            Sprite main = MainSprite(gauntlet);
+            GauntletVisual.OpenSprite = IconPainter.PaintGauntlet(main, snapped: false);
+            GauntletVisual.SnapSprite = IconPainter.PaintGauntlet(main, snapped: true);
+            gauntlet.AddComponent<GauntletVisual>();
+            Plugin.Log.LogInfo($"Gauntlet is based on '{baseName}'.");
+            return new NamedSprite(GauntletName, icon, gauntlet, true);
         }
 
         /// <summary>Finds a vanilla "transform into a gun" ability, preferring the single-ray blink gun.</summary>

@@ -1,6 +1,6 @@
 # Bopl Extra Abilities
 
-A Bopl Battle mod that adds four new abilities.
+A Bopl Battle mod that adds three new abilities and a colour picker.
 
 ## Black Hole Bomb 🌀
 Throw it like a normal grenade (hold to aim, release to throw). It's an orange bomb with a black hole in it.
@@ -24,24 +24,27 @@ Press the ability button and you turn into a ray gun, just like the game's other
 - It also works on **projectiles**: shoot a rocket and it turns around; shoot a grenade, arrow or other thrown thing and its gravity flips, so it **falls up**.
 - Walls block the beam. Cooldown: 6 seconds.
 
-## Slingshot 🪃
-Hold the ability button and you turn into a **slingshot**, with yourself loaded in the pouch.
+## Gauntlet 🧤
+A golden gauntlet with six coloured gems.
 
-- If you're in the air you drop down and **stick to the platform** you land on.
-- Aim, then let go: you're **launched** in that direction, much faster than a jump.
-- Cooldown: 5 seconds.
+- It stays **empty until you get a kill** in the round. Then it starts charging, which takes **30 seconds**.
+- Use it like Time Stop: hold the button. You turn into the gauntlet and float in place while it powers up (let go too early and it's cancelled).
+- Then you **snap**: the screen flashes and **every other bopple on the map turns to dust**. Your teammates are spared.
+- On the end-of-round screen, bopples that were snapped are shown **half turned to dust**.
 
-## Rewind ⏪
-Press the ability button and you start **flashing**, like with Teleport. A see-through copy of you inside a spinning ring shows where you'll go.
-After a moment you're put back **where you were 3 seconds ago**.
+## Colour picker 🎨
+On the character select screen, **click your bopple** to open the colour picker.
 
-- If you're in another ability's form when the flashing ends (for example you turned into a gun), it waits until you're back to normal.
-- Cooldown: 7 seconds.
+- Click or drag in the big square to pick the colour, and on the bar next to it for brightness.
+- Press **RGB** to make your bopple cycle through the rainbow. Press it again to turn it off.
+- Press the green tick (or Esc, or click outside the window) to close it.
+- Using the arrows to switch to another colour puts things back to normal.
+- The colour shows on **your** screen. Online, other players still see your normal colour.
 
 ## Ability picker
 The ability picker gets a **scroll bar** so the extra abilities fit. Grab it with the mouse and drag, click the bar to jump, use the mouse wheel, or just move the selection and it follows.
 
-All four abilities show up in the ability picker, in **Random**, and in the between-rounds ability choice.
+All three abilities show up in the ability picker, in **Random**, and in the between-rounds ability choice.
 
 ---
 
@@ -90,20 +93,20 @@ All the settings are near the top of these files in `src\`:
 | Beam range | `GravityGun.cs` | `Range` |
 | Water bounces | `GravityGun.cs` | `MaxWaterBounces` |
 | Icon size | `IconPainter.cs` | `IconFill` |
-| Slingshot launch speed | `Slingshot.cs` | `LaunchSpeed`, `LaunchPush` |
-| How far back Rewind goes | `Rewind.cs` | `SecondsBack` |
-| How long Rewind flashes first | `Rewind.cs` | `FlashSeconds` |
-| Cooldowns | `AbilityRegistry.cs` | `BlackHoleBombCooldown`, `GravityGunCooldown`, `SlingshotCooldown`, `RewindCooldown` |
+| Gauntlet charge time | `AbilityRegistry.cs` | `GauntletCooldown` |
+| Team circle size behind icons | `IconBackground.cs` | `CircleSize` |
+| Cooldowns | `AbilityRegistry.cs` | `BlackHoleBombCooldown`, `GravityGunCooldown` |
 
 Rebuild after changing anything. If you play online, everyone needs the rebuilt version.
 
 ## How it works (for the curious)
 
-- `AbilityRegistry.cs` copies the game's own Grenade ability for the bomb, and copies one of the game's aimable ray guns for the Gravity Gun. The Slingshot is a copy of one of the game's aimable guns, and Rewind is an "instant" ability like Teleport. It then adds all four to the end of the game's ability list. Online matches send abilities by name, so as long as everyone has the mod, everyone gets the same list.
+- `AbilityRegistry.cs` copies the game's own Grenade ability for the bomb, and copies one of the game's aimable ray guns for the Gravity Gun. The Gauntlet is a copy of the game's Time Stop ability that casts the snap instead. It then adds all three to the end of the game's ability list. Online matches send abilities by name, so as long as everyone has the mod, everyone gets the same list.
 - `BlackHoleBomb.cs` replaces the grenade's explosion with the game's real black hole, then shrinks and removes it after a few seconds.
 - `GravityGun.cs` uses the game's own collision check to see what the beam hits.
-- `Slingshot.cs` replaces the gun's shot with a launch in the aim direction, and draws the slingshot.
-- `Rewind.cs` remembers where every player was on each game tick, and moves you back after the flashing.
+- `Gauntlet.cs` keeps the Gauntlet empty until you have a kill, does the snap, and draws the dust.
+- `ColorPicker.cs` is the colour picker. It only changes how things look, never the game itself.
+- `IconBackground.cs` draws the round team-colour circle behind the mod's icons.
 - `GravityReversal.cs` flips the direction gravity is applied for affected players, timed on the game's synced clock, so it lasts exactly 10 seconds for everyone.
 - Everything that affects gameplay runs inside the game's synchronized update and uses its fixed-point numbers, so online games stay in sync. Visual effects run separately and can't cause desyncs.
 
