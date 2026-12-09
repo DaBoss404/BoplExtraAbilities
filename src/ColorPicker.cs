@@ -14,119 +14,10 @@ namespace BoplExtraAbilities
     /// - "RGB" makes your bopple cycle through the rainbow.
     /// - The tick (or Esc, or clicking outside) closes it.
     ///
-    /// How: each colour slot in the game is a "material" with a few colours in it (main colour,
-    /// shading...). The picker shifts all of them to your colour, keeping the shading.
-    /// Using the arrows to switch to another colour slot puts the old slot back to normal.
-    ///
-    /// This only changes how things look on your own screen (it is never part of the game's
-    /// synced simulation). Online, other players see your normal colour.
+    /// Using the arrows to switch to another colour puts the old one back to normal.
+    /// Online, your colour is shared with the other players through the Steam lobby
+    /// (see BoppleColors.cs). It only changes how things look, never the game itself.
     /// </summary>
-    public static class BoppleColors
-    {
-        private class Saved
-        {
-            public readonly List<string> names = new List<string>();
-            public readonly List<Color> colours = new List<Color>();
-            public int reference; // the most colourful one: "the" colour of the slot
-        }
-
-        private class Custom
-        {
-            public Color colour;
-            public bool rainbow;
-        }
-
-        private static readonly Dictionary<Material, Saved> originals = new Dictionary<Material, Saved>();
-        private static readonly Dictionary<Material, Custom> customs = new Dictionary<Material, Custom>();
-
-        private static Saved Original(Material m)
-        {
-            if (originals.TryGetValue(m, out Saved s)) return s;
-            s = new Saved();
-            Shader sh = m.shader;
-            float best = -1f;
-            for (int i = 0; i < sh.GetPropertyCount(); i++)
-            {
-                if (sh.GetPropertyType(i) != UnityEngine.Rendering.ShaderPropertyType.Color) continue;
-                string name = sh.GetPropertyName(i);
-                Color c = m.GetColor(name);
-                s.names.Add(name);
-                s.colours.Add(c);
-                Color.RGBToHSV(c, out _, out float sat, out float val);
-                if (sat * val > best) { best = sat * val; s.reference = s.names.Count - 1; }
-            }
-            AbilityRegistry.LogOnce("colprops:" + sh.name, $"Colour picker: shader '{sh.name}' colours: {string.Join(", ", s.names.ToArray())}");
-            originals[m] = s;
-            return s;
-        }
-
-        /// <summary>The slot's own colour (before any change).</summary>
-        public static Color OriginalColour(Material m)
-        {
-            if (m == null) return Color.white;
-            Saved s = Original(m);
-            return s.colours.Count > 0 ? s.colours[s.reference] : Color.white;
-        }
-
-        /// <summary>The colour the slot has now: the one picked for it, or its own.</summary>
-        public static Color CurrentColour(Material m)
-            => m != null && customs.TryGetValue(m, out Custom c) ? c.colour : OriginalColour(m);
-
-        public static bool IsRainbow(Material m) => m != null && customs.TryGetValue(m, out Custom c) && c.rainbow;
-
-        public static void Set(PlayerColor slot, Color colour, bool rainbow)
-        {
-            foreach (Material m in new[] { slot.playerMaterial, slot.uiMaterial })
-            {
-                if (m == null) continue;
-                customs[m] = new Custom { colour = colour, rainbow = rainbow };
-                Recolour(m, colour);
-            }
-        }
-
-        public static void Reset(PlayerColor slot)
-        {
-            foreach (Material m in new[] { slot.playerMaterial, slot.uiMaterial })
-            {
-                if (m == null || !customs.Remove(m)) continue;
-                Saved s = Original(m);
-                for (int i = 0; i < s.names.Count; i++) m.SetColor(s.names[i], s.colours[i]);
-            }
-        }
-
-        /// <summary>Shift every colour in the material so its main colour becomes <paramref name="target"/>.</summary>
-        private static void Recolour(Material m, Color target)
-        {
-            Saved s = Original(m);
-            if (s.colours.Count == 0) return;
-            Color.RGBToHSV(s.colours[s.reference], out float rh, out float rs, out float rv);
-            Color.RGBToHSV(target, out float th, out float ts, out float tv);
-            for (int i = 0; i < s.names.Count; i++)
-            {
-                Color o = s.colours[i];
-                Color.RGBToHSV(o, out float h, out float sat, out float val);
-                float nh = Mathf.Repeat(th + (h - rh), 1f);
-                float ns = Mathf.Clamp01(sat * ts / Mathf.Max(rs, 0.05f));
-                float nv = Mathf.Clamp01(val * tv / Mathf.Max(rv, 0.05f));
-                Color n = Color.HSVToRGB(nh, ns, nv);
-                n.a = o.a;
-                m.SetColor(s.names[i], n);
-            }
-        }
-
-        /// <summary>Called every frame: moves rainbow bopples along the rainbow.</summary>
-        internal static void UpdateRainbows()
-        {
-            float hue = Mathf.Repeat(Time.unscaledTime * 0.3f, 1f);
-            foreach (KeyValuePair<Material, Custom> kv in customs)
-            {
-                if (!kv.Value.rainbow || kv.Key == null) continue;
-                Color.RGBToHSV(kv.Value.colour, out _, out float s, out float v);
-                Recolour(kv.Key, Color.HSVToRGB(hue, Mathf.Max(s, 0.75f), Mathf.Max(v, 0.85f)));
-            }
-        }
-    }
-
     /// <summary>Watches for clicks on bopples, runs the rainbow, and owns the picker window.</summary>
     public class ColorPickerRunner : MonoBehaviour
     {
@@ -145,7 +36,7 @@ namespace BoplExtraAbilities
 
         private void Update()
         {
-            BoppleColors.UpdateRainbows();
+            BoppleColors.Tick();
             if (window != null) return;
 
             Mouse mouse = Mouse.current;
@@ -177,7 +68,8 @@ namespace BoplExtraAbilities
     public class ColorPickerWindow : MonoBehaviour
     {
         private SelectColor target;
-        private PlayerColor slot;
+        private PlayerColors palette;
+        private int slotIndex;
         private float hue, sat, val;
         private bool rainbow;
 
@@ -204,9 +96,11 @@ namespace BoplExtraAbilities
         private void Build(SelectColor sc)
         {
             target = sc;
-            slot = sc.playerColors[sc.selectedIndex];
-            rainbow = BoppleColors.IsRainbow(slot.playerMaterial);
-            Color start = slot.playerMaterial != null ? BoppleColors.CurrentColour(slot.playerMaterial) : Color.red;
+            palette = sc.playerColors;
+            slotIndex = sc.selectedIndex;
+            BoppleColors.RememberPalette(palette);
+            rainbow = BoppleColors.IsRainbow(slotIndex);
+            Color start = BoppleColors.CurrentColour(slotIndex);
             Color.RGBToHSV(start, out hue, out sat, out val);
 
             float u = Screen.height / 100f; // layout unit
@@ -321,7 +215,7 @@ namespace BoplExtraAbilities
             for (int i = 0; i < 64; i++) barTex.SetPixel(0, i, Color.HSVToRGB(hue, sat, i / 63f));
             barTex.Apply();
             rgbOutline.color = rainbow ? Color.white : new Color(1f, 1f, 1f, 0.15f);
-            if (apply) BoppleColors.Set(slot, c, rainbow);
+            if (apply) BoppleColors.Set(slotIndex, c, rainbow, local: true);
         }
 
         private void Close()
@@ -462,7 +356,11 @@ namespace BoplExtraAbilities
         private static bool Prefix(SelectColor __instance)
         {
             if (ColorPickerRunner.IsOpen) return false; // don't change slot while the picker is open
-            try { BoppleColors.Reset(__instance.playerColors[__instance.selectedIndex]); }
+            try
+            {
+                BoppleColors.RememberPalette(__instance.playerColors);
+                BoppleColors.Reset(__instance.selectedIndex, local: true);
+            }
             catch (System.Exception e) { AbilityRegistry.LogOnce("colreset", "Colour reset error: " + e); }
             return true;
         }

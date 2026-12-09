@@ -8,34 +8,24 @@ namespace BoplExtraAbilities
 {
     /// <summary>
     /// The Gauntlet.
-    /// - It stays empty until you get a kill in the round. Then it starts its long charge-up.
+    /// - It has a long charge-up (it starts empty each round).
     /// - Use it: you turn into a golden gauntlet and float in place (built on the game's Time Stop
     ///   ability, so it works the same way: hold the button while it channels).
     /// - Then you snap, and every other bopple on the map (except your teammates) turns to dust.
     /// - Bopples dusted this way show up half turned to dust on the end-of-round screen.
     ///
-    /// Who has a kill, the charging and the snap all happen inside the game's synced simulation,
+    /// The charging and the snap happen inside the game's synced simulation,
     /// so it's the same for everyone online.
     /// </summary>
     public static class Gauntlet
     {
-        /// <summary>Players who have killed someone (not themselves) this round.</summary>
-        private static readonly HashSet<int> hasKill = new HashSet<int>();
-
         /// <summary>Players turned to dust by a snap this round.</summary>
         private static readonly HashSet<int> dusted = new HashSet<int>();
 
-        public static bool HasKill(int playerId) => hasKill.Contains(playerId);
         public static bool WasDusted(int playerId) => dusted.Contains(playerId);
-
-        internal static void OnKill(int killerId, int victimId)
-        {
-            if (killerId != victimId && PlayerHandler.Get()?.GetPlayer(killerId) != null) hasKill.Add(killerId);
-        }
 
         internal static void NewRound()
         {
-            hasKill.Clear();
             // 'dusted' is kept until the next round actually starts: the end-of-round screen
             // needs it. It's cleared when the next round's players are set up.
         }
@@ -104,39 +94,6 @@ namespace BoplExtraAbilities
         public void SetPlayerId(int id) => casterId = id;
         public int GetPlayerId() => casterId;
         public Material GetPlayerMaterial() => PlayerHandler.Get()?.GetPlayer(casterId)?.Color;
-    }
-
-    // ------------------------------------------------------------------ charging
-
-    [HarmonyPatch(typeof(Player), nameof(Player.Kill))]
-    internal static class Player_Kill_GauntletPatch
-    {
-        [HarmonyPrefix]
-        private static void Prefix(Player __instance, int idOfKiller)
-        {
-            try { Gauntlet.OnKill(idOfKiller, __instance.Id); }
-            catch (System.Exception e) { AbilityRegistry.LogOnce("gauntletKill", "Gauntlet kill tracking error: " + e); }
-        }
-    }
-
-    /// <summary>Until its owner has a kill this round, the Gauntlet's charge stays at zero.</summary>
-    [HarmonyPatch(typeof(SlimeController), nameof(SlimeController.UpdateSim))]
-    internal static class SlimeController_UpdateSim_GauntletPatch
-    {
-        [HarmonyPrefix]
-        private static void Prefix(SlimeController __instance)
-        {
-            if (__instance.abilities == null || __instance.abilityCooldownTimers == null) return;
-            if (Gauntlet.HasKill(__instance.playerNumber)) return;
-            for (int i = 0; i < __instance.abilities.Count && i < __instance.abilityCooldownTimers.Length; i++)
-            {
-                AbilityMonoBehaviour a = __instance.abilities[i];
-                if (a != null && !a.IsDestroyed && a.GetComponent<GauntletVisual>() != null)
-                {
-                    __instance.abilityCooldownTimers[i] = Fix.Zero;
-                }
-            }
-        }
     }
 
     [HarmonyPatch(typeof(Updater), nameof(Updater.PreLevelLoad))]

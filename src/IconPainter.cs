@@ -10,7 +10,7 @@ namespace BoplExtraAbilities
     /// </summary>
     internal static class IconPainter
     {
-        public enum Kind { BlackHoleBomb, GravityGun, Gauntlet }
+        public enum Kind { BlackHoleBomb, GravityGun, Gauntlet, Juggernaut, Flame, SpeedUp, SlowDown }
 
         private const int Size = 256;
 
@@ -50,6 +50,10 @@ namespace BoplExtraAbilities
                 {
                     case Kind.BlackHoleBomb: return BombIcon(x, y);
                     case Kind.Gauntlet: return Gauntlet(x * 0.9f, y * 0.9f - 0.02f, false);
+                    case Kind.Juggernaut: return JuggernautIcon(x, y);
+                    case Kind.Flame: return FlameShape(x * 0.85f, y * 0.85f + 0.08f, 0f, true);
+                    case Kind.SpeedUp: return SpeedIcon(x, y, faster: true);
+                    case Kind.SlowDown: return SpeedIcon(x, y, faster: false);
                     default: return GunIcon(x, y);
                 }
             };
@@ -121,6 +125,18 @@ namespace BoplExtraAbilities
         /// <summary>A plain white filled circle, used behind our icons for the team colour.</summary>
         public static Sprite PaintDisc(float pixelsPerUnit)
             => PaintSquare((u, v) => new Color(1f, 1f, 1f, Cover(Mathf.Sqrt(u * u + v * v) - 0.985f)), "Disc", pixelsPerUnit);
+
+        /// <summary>One frame of the fire left by the Flame ability.</summary>
+        public static Sprite PaintFlame(int frame, float worldSize)
+            => PaintSquare((u, v) => FlameShape(u, v, frame * 2.1f, false), "Flame" + frame, Size / Mathf.Max(0.2f, worldSize));
+
+        /// <summary>A white ring (outline of a circle); thickness as a fraction of the radius.</summary>
+        public static Sprite PaintRing(float pixelsPerUnit, float thickness)
+            => PaintSquare((u, v) =>
+            {
+                float d = Mathf.Sqrt(u * u + v * v);
+                return new Color(1f, 1f, 1f, Cover(Mathf.Abs(d - (0.985f - thickness / 2f)) - thickness / 2f));
+            }, "Ring", pixelsPerUnit);
 
         private static Sprite PaintSquare(Shader2D draw, string name, float ppu)
         {
@@ -353,6 +369,100 @@ namespace BoplExtraAbilities
                     float bx = -0.05f + Mathf.Cos(a) * 0.36f, by = 0.55f + Mathf.Sin(a) * 0.36f;
                     c = Over(c, Color.white, Cover(Segment(x, y, ax, ay, bx, by) - 0.03f));
                 }
+            }
+            return c;
+        }
+
+        private static readonly Color FireRed = new Color(0.95f, 0.22f, 0.10f);
+        private static readonly Color FireOrange = new Color(1.00f, 0.55f, 0.08f);
+        private static readonly Color FireYellow = new Color(1.00f, 0.88f, 0.30f);
+        private static readonly Color Steel = new Color(0.62f, 0.66f, 0.72f);
+        private static readonly Color SteelDark = new Color(0.32f, 0.35f, 0.42f);
+
+        /// <summary>A flame: red outside, orange, then yellow in the middle. <paramref name="phase"/> makes it flicker.</summary>
+        private static Color FlameShape(float x, float y, float phase, bool outlined)
+        {
+            Color c = Clear;
+            // A teardrop: round at the bottom, pointed at the top, with a wobble.
+            System.Func<float, float> layer = scale =>
+            {
+                float yy = (y + 0.35f) / scale;
+                float wob = Mathf.Sin(yy * 5f + phase) * 0.08f * Mathf.Clamp01(yy);
+                float xx = (x - wob) / scale;
+                float bottom = Mathf.Sqrt(xx * xx + yy * yy) - 0.5f;
+                float width = 0.5f * Mathf.Clamp01(1f - yy / 1.15f);
+                float top = yy > 0f ? Mathf.Abs(xx) - width : 10f;
+                return Mathf.Min(bottom, Mathf.Max(top, yy - 1.15f)) * scale;
+            };
+            if (outlined) c = Over(c, new Color(0.45f, 0.08f, 0.04f), Cover(layer(1f) - 0.05f));
+            c = Over(c, FireRed, Cover(layer(1f)));
+            c = Over(c, FireOrange, Cover(layer(0.7f) + 0.02f));
+            c = Over(c, FireYellow, Cover(layer(0.42f) + 0.03f));
+            return c;
+        }
+
+        /// <summary>Ability icon: a red bopple in a steel helmet with spikes.</summary>
+        private static Color JuggernautIcon(float x, float y)
+        {
+            Color c = Clear;
+            // Spikes on the helmet.
+            for (int i = -1; i <= 1; i++)
+            {
+                float sx = i * 0.34f, sy = 0.38f + (i == 0 ? 0.08f : 0f);
+                float spike = Mathf.Max(Mathf.Abs(x - sx) * 2.4f + (y - sy - 0.42f), sy - y);
+                c = Over(c, SteelDark, Cover(spike - 0.03f));
+                c = Over(c, Steel, Cover(spike + 0.01f));
+            }
+            // Body.
+            float body = RoundBox(x, y, 0f, -0.20f, 0.66f, 0.50f, 0.40f);
+            c = Over(c, new Color(0.45f, 0.05f, 0.05f), Cover(body - 0.04f));
+            c = Over(c, new Color(0.90f, 0.15f, 0.15f), Cover(body));
+            // Helmet over the top half, with a visor slit.
+            float helmet = Mathf.Max(body, -(y - 0.02f));
+            c = Over(c, SteelDark, Cover(helmet));
+            c = Over(c, Steel, Cover(Mathf.Max(RoundBox(x, y, 0f, 0.05f, 0.60f, 0.40f, 0.34f), 0.06f - y)));
+            c = Over(c, Navy, Cover(RoundBox(x, y, 0.08f, 0.14f, 0.36f, 0.05f, 0.04f)));
+            c = Over(c, new Color(1f, 0.3f, 0.2f), Cover(Circle(x, y, 0.22f, 0.14f, 0.04f)));
+            // Angry mouth.
+            c = Over(c, Navy, Cover(Segment(x, y, -0.12f, -0.40f, 0.20f, -0.33f) - 0.035f));
+            return c;
+        }
+
+        /// <summary>Ability icon: green "fast-forward" arrows, or a blue hourglass.</summary>
+        private static Color SpeedIcon(float x, float y, bool faster)
+        {
+            Color c = Clear;
+            if (faster)
+            {
+                Color green = new Color(0.30f, 0.90f, 0.40f), dark = new Color(0.08f, 0.40f, 0.15f);
+                // Speed lines.
+                for (int i = -1; i <= 1; i++)
+                    c = Over(c, Navy, Cover(Segment(x, y, -0.85f, i * 0.30f, -0.60f, i * 0.30f) - 0.04f) * 0.8f);
+                for (int k = 0; k < 2; k++)
+                {
+                    float ox = -0.40f + k * 0.50f;
+                    // A chevron: two thick strokes meeting at a point on the right.
+                    float chev = Mathf.Min(Segment(x, y, ox, 0.48f, ox + 0.42f, 0f), Segment(x, y, ox + 0.42f, 0f, ox, -0.48f)) - 0.13f;
+                    c = Over(c, dark, Cover(chev - 0.04f));
+                    c = Over(c, green, Cover(chev));
+                }
+            }
+            else
+            {
+                Color blue = new Color(0.35f, 0.65f, 1f), dark = new Color(0.08f, 0.22f, 0.50f), sand = new Color(1f, 0.85f, 0.45f);
+                // Hourglass: two triangles between two caps.
+                float half = Mathf.Abs(y);
+                float glass = Mathf.Max(Mathf.Abs(x) - (0.08f + half * 0.55f), half - 0.58f);
+                c = Over(c, dark, Cover(glass - 0.05f));
+                c = Over(c, new Color(0.85f, 0.93f, 1f), Cover(glass));
+                // Sand: a little left at the top, a pile at the bottom, and a falling thread.
+                c = Over(c, sand, Cover(Mathf.Max(glass + 0.03f, -(y - 0.30f))) * (y > 0f ? 1f : 0f));
+                c = Over(c, sand, Cover(Mathf.Max(glass + 0.03f, y + 0.22f)));
+                c = Over(c, sand, Cover(Mathf.Max(Mathf.Abs(x) - 0.02f, Mathf.Abs(y + 0.05f) - 0.25f)));
+                c = Over(c, dark, Cover(RoundBox(x, y, 0f, 0.66f, 0.50f, 0.08f, 0.05f)));
+                c = Over(c, dark, Cover(RoundBox(x, y, 0f, -0.66f, 0.50f, 0.08f, 0.05f)));
+                c = Over(c, blue, Cover(RoundBox(x, y, 0f, 0.66f, 0.46f, 0.05f, 0.04f)));
+                c = Over(c, blue, Cover(RoundBox(x, y, 0f, -0.66f, 0.46f, 0.05f, 0.04f)));
             }
             return c;
         }

@@ -14,7 +14,7 @@ namespace BoplExtraAbilities
     {
         public const string Guid = "com.daboss404.boplextraabilities";
         public const string Name = "Bopl Extra Abilities";
-        public const string Version = "1.1.0";
+        public const string Version = "1.2.0";
 
         internal static ManualLogSource Log;
 
@@ -39,7 +39,7 @@ namespace BoplExtraAbilities
                 }
             }
             Log.LogInfo($"Patches switched on: {ok}, failed: {bad}.");
-            Log.LogInfo($"{Name} {Version} loaded: Black Hole Bomb, Gravity Gun, Gauntlet and colour picker.");
+            Log.LogInfo($"{Name} {Version} loaded: 7 abilities and the colour picker.");
 
             // The game may already have created its ability list before we loaded.
             ListHookHelper.TryNow();

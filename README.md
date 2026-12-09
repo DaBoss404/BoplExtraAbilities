@@ -1,6 +1,6 @@
 # Bopl Extra Abilities
 
-A Bopl Battle mod that adds three new abilities and a colour picker.
+A Bopl Battle mod that adds seven new abilities and a colour picker.
 
 ## Black Hole Bomb 🌀
 Throw it like a normal grenade (hold to aim, release to throw). It's an orange bomb with a black hole in it.
@@ -27,10 +27,22 @@ Press the ability button and you turn into a ray gun, just like the game's other
 ## Gauntlet 🧤
 A golden gauntlet with six coloured gems.
 
-- It stays **empty until you get a kill** in the round. Then it starts charging, which takes **30 seconds**.
+- It has a long charge-up: **30 seconds** from the start of the round.
 - Use it like Time Stop: hold the button. You turn into the gauntlet and float in place while it powers up (let go too early and it's cancelled).
 - Then you **snap**: the screen flashes and **every other bopple on the map turns to dust**. Your teammates are spared.
 - On the end-of-round screen, bopples that were snapped are shown **half turned to dust**.
+
+## Juggernaut 🛡️
+Press it and for **5 seconds** you **can't be killed**, and **anyone you run into dies**. A red spiky ring shows it. (Falling off the map still counts.) Cooldown: 12 seconds.
+
+## Flame 🔥
+Press it and for **5 seconds** your slime trail **leaves fire** wherever you move along the ground. Each fire burns for **3 seconds**, and **anyone else who touches it dies**. Cooldown: 12 seconds.
+
+## Speed Up ⏩
+Press it and **you** are faster for **6 seconds**: you move, fall and recharge your abilities faster. Cooldown: 10 seconds.
+
+## Slow Down ⏳
+Press it and **everyone else** is slower for **5 seconds** (your teammates are spared). Cooldown: 12 seconds.
 
 ## Colour picker 🎨
 On the character select screen, **click your bopple** to open the colour picker.
@@ -39,12 +51,12 @@ On the character select screen, **click your bopple** to open the colour picker.
 - Press **RGB** to make your bopple cycle through the rainbow. Press it again to turn it off.
 - Press the green tick (or Esc, or click outside the window) to close it.
 - Using the arrows to switch to another colour puts things back to normal.
-- The colour shows on **your** screen. Online, other players still see your normal colour.
+- Online, your friends see your colour too, as long as they also have this mod.
 
 ## Ability picker
 The ability picker gets a **scroll bar** so the extra abilities fit. Grab it with the mouse and drag, click the bar to jump, use the mouse wheel, or just move the selection and it follows.
 
-All three abilities show up in the ability picker, in **Random**, and in the between-rounds ability choice.
+All seven abilities show up in the ability picker, in **Random**, and in the between-rounds ability choice.
 
 ---
 
@@ -94,18 +106,20 @@ All the settings are near the top of these files in `src\`:
 | Water bounces | `GravityGun.cs` | `MaxWaterBounces` |
 | Icon size | `IconPainter.cs` | `IconFill` |
 | Gauntlet charge time | `AbilityRegistry.cs` | `GauntletCooldown` |
+| Juggernaut, Flame, Speed Up, Slow Down timings and strength | `StatusAbilities.cs` | top of `PlayerEffects` |
 | Team circle size behind icons | `IconBackground.cs` | `CircleSize` |
-| Cooldowns | `AbilityRegistry.cs` | `BlackHoleBombCooldown`, `GravityGunCooldown` |
+| Cooldowns | `AbilityRegistry.cs` | the `...Cooldown` settings |
 
 Rebuild after changing anything. If you play online, everyone needs the rebuilt version.
 
 ## How it works (for the curious)
 
-- `AbilityRegistry.cs` copies the game's own Grenade ability for the bomb, and copies one of the game's aimable ray guns for the Gravity Gun. The Gauntlet is a copy of the game's Time Stop ability that casts the snap instead. It then adds all three to the end of the game's ability list. Online matches send abilities by name, so as long as everyone has the mod, everyone gets the same list.
+- `AbilityRegistry.cs` copies the game's own Grenade ability for the bomb, and copies one of the game's aimable ray guns for the Gravity Gun. The Gauntlet is a copy of the game's Time Stop ability that casts the snap instead. Juggernaut, Flame, Speed Up and Slow Down are copies of Teleport that start an effect instead. It then adds all seven to the end of the game's ability list. Online matches send abilities by name, so as long as everyone has the mod, everyone gets the same list.
 - `BlackHoleBomb.cs` replaces the grenade's explosion with the game's real black hole, then shrinks and removes it after a few seconds.
 - `GravityGun.cs` uses the game's own collision check to see what the beam hits.
-- `Gauntlet.cs` keeps the Gauntlet empty until you have a kill, does the snap, and draws the dust.
-- `ColorPicker.cs` is the colour picker. It only changes how things look, never the game itself.
+- `Gauntlet.cs` does the snap and draws the dust.
+- `StatusAbilities.cs` runs Juggernaut, Flame, Speed Up and Slow Down.
+- `ColorPicker.cs` is the colour picker, and `BoppleColors.cs` applies the colours and shares them with your friends through the Steam lobby. They only change how things look, never the game itself.
 - `IconBackground.cs` draws the round team-colour circle behind the mod's icons.
 - `GravityReversal.cs` flips the direction gravity is applied for affected players, timed on the game's synced clock, so it lasts exactly 10 seconds for everyone.
 - Everything that affects gameplay runs inside the game's synchronized update and uses its fixed-point numbers, so online games stay in sync. Visual effects run separately and can't cause desyncs.

@@ -16,11 +16,15 @@ namespace BoplExtraAbilities
         public const float CircleSize = 0.80f;
 
         private static readonly Vector4 GameCircle = IconPainter.TeamCircle;
-        private static Sprite disc;
+        private static Sprite disc, ring;
+
+        /// <summary>The dark blue outline around the circle, like the game's own icons.</summary>
+        private static readonly Color Outline = new Color(0.05f, 0.14f, 0.30f);
 
         private AbilityReadyIndicator indicator;
         private SpriteRenderer icon;
         private SpriteRenderer circle;
+        private SpriteRenderer outline;
         private Color teamColour = new Color(0.3f, 0.6f, 1f);
         private bool ours;
 
@@ -49,12 +53,18 @@ namespace BoplExtraAbilities
             if (ours)
             {
                 if (disc == null) disc = IconPainter.PaintDisc(100f);
+                if (ring == null) ring = IconPainter.PaintRing(100f, 0.10f);
                 if (circle == null)
                 {
                     var go = new GameObject("TeamCircle");
                     go.transform.SetParent(transform, false);
                     circle = go.AddComponent<SpriteRenderer>();
                     circle.sprite = disc;
+                    var o = new GameObject("Outline");
+                    o.transform.SetParent(go.transform, false);
+                    outline = o.AddComponent<SpriteRenderer>();
+                    outline.sprite = ring;
+                    outline.color = Outline;
                 }
                 // Size: a fraction of the icon picture's width (disc is 2.56 units wide at 100 px per unit).
                 float iconWidth = sprite.rect.width / sprite.pixelsPerUnit;
@@ -64,16 +74,20 @@ namespace BoplExtraAbilities
                 circle.transform.localPosition = new Vector3(centre.x, centre.y, 0f);
                 circle.transform.localScale = new Vector3(s, s, 1f);
             }
-            if (circle != null) circle.enabled = ours;
+            if (circle != null) circle.enabled = outline.enabled = ours;
         }
 
         private void LateUpdate()
         {
             if (circle == null || icon == null) return;
-            circle.enabled = ours && icon.enabled && icon.gameObject.activeInHierarchy;
+            circle.enabled = outline.enabled = ours && icon.enabled && icon.gameObject.activeInHierarchy;
             if (!circle.enabled) return;
-            circle.sortingLayerID = icon.sortingLayerID;
-            circle.sortingOrder = icon.sortingOrder - 1;
+            circle.sortingLayerID = outline.sortingLayerID = icon.sortingLayerID;
+            circle.sortingOrder = icon.sortingOrder - 2;
+            outline.sortingOrder = icon.sortingOrder - 1;
+            Color oc = Outline;
+            oc.a = icon.color.a;
+            outline.color = oc;
 
             // Dimmer while the ability is charging, full colour when it's ready.
             float done = 1f;

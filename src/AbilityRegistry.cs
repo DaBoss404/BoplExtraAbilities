@@ -20,19 +20,27 @@ namespace BoplExtraAbilities
         public const string BlackHoleBombName = "Black Hole Bomb";
         public const string GravityGunName = "Gravity Gun";
         public const string GauntletName = "Gauntlet";
+        public const string JuggernautName = "Juggernaut";
+        public const string FlameName = "Flame";
+        public const string SpeedUpName = "Speed Up";
+        public const string SlowDownName = "Slow Down";
 
         // Seconds between uses.
         public static readonly Fix BlackHoleBombCooldown = (Fix)8L;
         public static readonly Fix GravityGunCooldown = (Fix)6L;
-        /// <summary>The Gauntlet's long charge-up. It only starts charging once you've got a kill that round.</summary>
+        /// <summary>The Gauntlet's long charge-up.</summary>
         public static readonly Fix GauntletCooldown = (Fix)30L;
+        public static readonly Fix JuggernautCooldown = (Fix)12L;
+        public static readonly Fix FlameCooldown = (Fix)12L;
+        public static readonly Fix SpeedUpCooldown = (Fix)10L;
+        public static readonly Fix SlowDownCooldown = (Fix)12L;
 
         private static bool built;
         private static bool failed;
         private static GameObject holder;
         // The abilities that were built successfully, in a fixed order.
         private static readonly List<NamedSprite> entries = new List<NamedSprite>();
-        private static readonly HashSet<string> OurNames = new HashSet<string> { BlackHoleBombName, GravityGunName, GauntletName };
+        private static readonly HashSet<string> OurNames = new HashSet<string> { BlackHoleBombName, GravityGunName, GauntletName, JuggernautName, FlameName, SpeedUpName, SlowDownName };
 
         /// <summary>Prefab of the game's real black hole (taken from the vanilla Black Hole ability).</summary>
         internal static GameObject BlackHolePrefab;
@@ -143,6 +151,10 @@ namespace BoplExtraAbilities
                 TryBuild(BlackHoleBombName, () => BuildBlackHoleBomb(grenadeEntry));
                 TryBuild(GravityGunName, () => BuildGravityGun(list, grenadeEntry.sprite));
                 TryBuild(GauntletName, () => BuildGauntlet(list, grenadeEntry.sprite));
+                TryBuild(JuggernautName, () => BuildEffect(list, JuggernautName, IconPainter.Kind.Juggernaut, PlayerEffects.Kind.Juggernaut, JuggernautCooldown, grenadeEntry.sprite));
+                TryBuild(FlameName, () => BuildEffect(list, FlameName, IconPainter.Kind.Flame, PlayerEffects.Kind.Flame, FlameCooldown, grenadeEntry.sprite));
+                TryBuild(SpeedUpName, () => BuildEffect(list, SpeedUpName, IconPainter.Kind.SpeedUp, PlayerEffects.Kind.SpeedUp, SpeedUpCooldown, grenadeEntry.sprite));
+                TryBuild(SlowDownName, () => BuildEffect(list, SlowDownName, IconPainter.Kind.SlowDown, PlayerEffects.Kind.SlowDown, SlowDownCooldown, grenadeEntry.sprite));
                 built = true;
                 Plugin.Log.LogInfo($"Built abilities (from {from}; based on '{grenadeEntry.name}', black hole from '{BlackHolePrefab.name}').");
             }
@@ -281,6 +293,58 @@ namespace BoplExtraAbilities
             gauntlet.AddComponent<GauntletVisual>();
             Plugin.Log.LogInfo($"Gauntlet is based on '{baseName}'.");
             return new NamedSprite(GauntletName, icon, gauntlet, true);
+        }
+
+        /// <summary>
+        /// A press-and-go ability: a copy of the game's Teleport with the teleporting taken out,
+        /// which starts one of our effects instead.
+        /// </summary>
+        private static NamedSprite BuildEffect(NamedSpriteList list, string name, IconPainter.Kind iconKind,
+                                               PlayerEffects.Kind effect, Fix cooldown, Sprite iconSizeReference)
+        {
+            Sprite icon = IconPainter.PaintIcon(iconKind, iconSizeReference);
+            OurTextures.Add(icon.texture);
+
+            GameObject baseInstant = null;
+            foreach (NamedSprite s in list.sprites)
+            {
+                GameObject go = s.associatedGameObject;
+                if (go == null || go.GetComponent<InstantAbility>() == null) continue;
+                if (go.GetComponent<Teleport>() != null) { baseInstant = go; break; }
+                if (baseInstant == null && !go.GetComponent<InstantAbility>().isHookshot) baseInstant = go;
+            }
+
+            GameObject ability;
+            InstantAbility instant;
+            if (baseInstant != null)
+            {
+                ability = Object.Instantiate(baseInstant, holder.transform);
+                instant = ability.GetComponent<InstantAbility>();
+                // Take out what the original did when used.
+                foreach (MonoBehaviour mb in ability.GetComponents<MonoBehaviour>())
+                {
+                    if (mb is InstantAbility || mb is FixTransform) continue;
+                    Object.DestroyImmediate(mb);
+                }
+                if (instant.funcOnEnter != null)
+                {
+                    for (int i = 0; i < instant.funcOnEnter.GetPersistentEventCount(); i++)
+                        instant.funcOnEnter.SetPersistentListenerState(i, UnityEngine.Events.UnityEventCallState.Off);
+                }
+                instant.EffectOnEnter = null;
+                instant.AudioOnCast = null;
+            }
+            else
+            {
+                ability = new GameObject(name);
+                ability.transform.SetParent(holder.transform, false);
+                ability.AddComponent<FixTransform>();
+                instant = ability.AddComponent<InstantAbility>();
+            }
+            ability.name = name; // must equal the list entry name (used for online sync)
+            instant.SetCoolDown(cooldown);
+            ability.AddComponent<EffectCaster>().kind = effect;
+            return new NamedSprite(name, icon, ability, true);
         }
 
         /// <summary>Finds a vanilla "transform into a gun" ability, preferring the single-ray blink gun.</summary>
