@@ -13,7 +13,7 @@ namespace BoplExtraAbilities
     public class IconBackground : MonoBehaviour
     {
         /// <summary>Circle size compared to the icon's picture.</summary>
-        public const float CircleSize = 0.80f;
+        public const float CircleSize = 0.66f;
 
         private static readonly Vector4 GameCircle = IconPainter.TeamCircle;
         private static Sprite disc, ring;

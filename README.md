@@ -16,11 +16,11 @@ It goes off when it **hits something** or after **2.5 seconds**, and opens a **b
 ## Gravity Gun 🔫
 Press the ability button and you turn into a ray gun, just like the game's other guns. Aim, then let go of the button to fire a purple beam.
 
-- If the beam hits another player, their **gravity flips upside down for exactly 10 seconds**. They fall *up*, and can stick to and walk on ceilings.
+- If the beam hits another player, their **gravity flips upside down for exactly 5 seconds**. They fall *up*, and can stick to and walk on ceilings.
 - A spinning purple ring with an up-arrow shows who is affected. It blinks during the last 2 seconds.
-- After 10 seconds their gravity goes back to normal by itself. It also resets if they die or a new round starts.
-- Getting hit again restarts the 10 seconds (it doesn't stack).
-- Like the game's own beam, it **bounces off the water** once (not on space levels). Use it for trick shots, but careful: the bounced beam can hit **you** too.
+- After 5 seconds their gravity goes back to normal by itself. It also resets if they die or a new round starts.
+- Getting hit again restarts the 5 seconds (it doesn't stack).
+- Like the game's own beam, it **bounces off the water** once (not on space levels). Use it for trick shots, and the bounced beam can hit **you** too.
 - It also works on **projectiles**: shoot a rocket and it turns around; shoot a grenade, arrow or other thrown thing and its gravity flips, so it **falls up**.
 - Walls block the beam. Cooldown: 6 seconds.
 
@@ -28,27 +28,29 @@ Press the ability button and you turn into a ray gun, just like the game's other
 A golden gauntlet with six coloured gems.
 
 - It has a long charge-up: **30 seconds** from the start of the round.
-- Use it like Time Stop: hold the button. You turn into the gauntlet and float in place while it powers up (let go too early and it's cancelled).
+- Use it like Time Stop: hold the button. Your bopple squishes and **morphs into a gauntlet in your own colour** (golden cuff, six stones) and floats in place while it powers up (let go too early and it's cancelled).
 - Then you **snap**: the screen flashes and **every other bopple on the map turns to dust**. Your teammates are spared.
 - On the end-of-round screen, bopples that were snapped are shown **half turned to dust**.
 
-## Juggernaut 🛡️
-Press it and for **5 seconds** you **can't be killed**, and **anyone you run into dies**. A red spiky ring shows it. (Falling off the map still counts.) Cooldown: 12 seconds.
+## Invincible ⭐
+Press it and for **5 seconds** you **can't be killed**, and **anyone you run into dies**. **Stars in your colour** spin around you. (Falling off the map still counts.) Cooldown: 12 seconds.
 
 ## Flame 🔥
 Press it and for **5 seconds** your slime trail **leaves fire** wherever you move along the ground. Each fire burns for **3 seconds**, and **anyone else who touches it dies**. Cooldown: 12 seconds.
 
-## Speed Up ⏩
-Press it and **you** are faster for **6 seconds**: you move, fall and recharge your abilities faster. Cooldown: 10 seconds.
+## Speed Up ⏩ and Slow Down ⏪
+Two more guns that work like the Gravity Gun: you turn into a gun, aim, and let go to fire a beam (green for Speed Up, orange for Slow Down).
 
-## Slow Down ⏳
-Press it and **everyone else** is slower for **5 seconds** (your teammates are spared). Cooldown: 12 seconds.
+- **Speed Up:** whoever it hits is **faster for 6 seconds**: they move, fall and recharge abilities faster.
+- **Slow Down:** whoever it hits is **slower for 5 seconds**.
+- The beams **bounce off the water**, so you can hit yourself on purpose (Speed Up yourself!) or by accident.
+- Cooldown: 8 seconds each.
 
 ## Colour picker 🎨
 On the character select screen, **click your bopple** to open the colour picker.
 
 - Click or drag in the big square to pick the colour, and on the bar next to it for brightness.
-- Press **RGB** to make your bopple cycle through the rainbow. Press it again to turn it off.
+- Press **RGB** to make your bopple cycle through the rainbow, in the menus and during matches. Press it again to turn it off.
 - Press the green tick (or Esc, or click outside the window) to close it.
 - Using the arrows to switch to another colour puts things back to normal.
 - Online, your friends see your colour too, as long as they also have this mod.
@@ -106,7 +108,7 @@ All the settings are near the top of these files in `src\`:
 | Water bounces | `GravityGun.cs` | `MaxWaterBounces` |
 | Icon size | `IconPainter.cs` | `IconFill` |
 | Gauntlet charge time | `AbilityRegistry.cs` | `GauntletCooldown` |
-| Juggernaut, Flame, Speed Up, Slow Down timings and strength | `StatusAbilities.cs` | top of `PlayerEffects` |
+| Invincible, Flame, Speed Up, Slow Down timings and strength | `StatusAbilities.cs` | top of `PlayerEffects` |
 | Team circle size behind icons | `IconBackground.cs` | `CircleSize` |
 | Cooldowns | `AbilityRegistry.cs` | the `...Cooldown` settings |
 
@@ -114,11 +116,11 @@ Rebuild after changing anything. If you play online, everyone needs the rebuilt 
 
 ## How it works (for the curious)
 
-- `AbilityRegistry.cs` copies the game's own Grenade ability for the bomb, and copies one of the game's aimable ray guns for the Gravity Gun. The Gauntlet is a copy of the game's Time Stop ability that casts the snap instead. Juggernaut, Flame, Speed Up and Slow Down are copies of Teleport that start an effect instead. It then adds all seven to the end of the game's ability list. Online matches send abilities by name, so as long as everyone has the mod, everyone gets the same list.
+- `AbilityRegistry.cs` copies the game's own Grenade ability for the bomb, and copies one of the game's aimable ray guns for the Gravity Gun. The Gauntlet is a copy of the game's Time Stop ability that casts the snap instead. Invincible and Flame are copies of Teleport that start an effect instead; Speed Up and Slow Down are copies of an aimable ray gun, like the Gravity Gun. It then adds all seven to the end of the game's ability list. Online matches send abilities by name, so as long as everyone has the mod, everyone gets the same list.
 - `BlackHoleBomb.cs` replaces the grenade's explosion with the game's real black hole, then shrinks and removes it after a few seconds.
 - `GravityGun.cs` uses the game's own collision check to see what the beam hits.
 - `Gauntlet.cs` does the snap and draws the dust.
-- `StatusAbilities.cs` runs Juggernaut, Flame, Speed Up and Slow Down.
+- `StatusAbilities.cs` runs Invincible, Flame, and the Speed Up / Slow Down effects.
 - `ColorPicker.cs` is the colour picker, and `BoppleColors.cs` applies the colours and shares them with your friends through the Steam lobby. They only change how things look, never the game itself.
 - `IconBackground.cs` draws the round team-colour circle behind the mod's icons.
 - `GravityReversal.cs` flips the direction gravity is applied for affected players, timed on the game's synced clock, so it lasts exactly 10 seconds for everyone.

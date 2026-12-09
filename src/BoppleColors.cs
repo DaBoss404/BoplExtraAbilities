@@ -36,6 +36,11 @@ namespace BoplExtraAbilities
         private static readonly Dictionary<Material, Color> originals = new Dictionary<Material, Color>();
         private static readonly Dictionary<ulong, HashSet<int>> fromFriends = new Dictionary<ulong, HashSet<int>>();
 
+        // Copies of a colour's material that the game made during a match (found by name),
+        // so rainbow and custom colours reach them too.
+        private static readonly Dictionary<int, HashSet<Material>> copies = new Dictionary<int, HashSet<Material>>();
+        private static float nextScan;
+
         // UI copies of the character select pictures (see RefreshMenuPictures).
         private static readonly Dictionary<int, Material> menuMaterials = new Dictionary<int, Material>();
 
@@ -102,6 +107,12 @@ namespace BoplExtraAbilities
                 PlayerColor pc = Palette[slot];
                 foreach (Material m in new[] { pc.playerMaterial, pc.uiMaterial })
                     if (m != null && originals.TryGetValue(m, out Color o)) SetMain(m, o);
+                if (copies.TryGetValue(slot, out HashSet<Material> cs))
+                {
+                    Color o = Original(pc.playerMaterial);
+                    foreach (Material m in cs) if (m != null) SetMain(m, o);
+                    copies.Remove(slot);
+                }
                 RefreshMenuPictures(slot, restore: true);
             }
             if (local) publishPending = true;
@@ -116,6 +127,8 @@ namespace BoplExtraAbilities
                 Original(m);
                 SetMain(m, colour);
             }
+            if (copies.TryGetValue(slot, out HashSet<Material> cs))
+                foreach (Material m in cs) if (m != null) SetMain(m, colour);
             RefreshMenuPictures(slot, restore: false);
         }
 
@@ -138,6 +151,11 @@ namespace BoplExtraAbilities
             if (source == null || !source.HasProperty(MainColour)) source = pc.playerMaterial;
             if (source == null) return;
 
+            var showing = new List<SelectColor>();
+            foreach (SelectColor sc in Object.FindObjectsOfType<SelectColor>())
+                if (sc != null && sc.selectedIndex == slot && sc.playerColors == Palette) showing.Add(sc);
+            if (showing.Count == 0 && !restore) return; // not on the character select screen
+
             menuMaterials.TryGetValue(slot, out Material old);
             Material fresh = null;
             if (!restore)
@@ -147,9 +165,8 @@ namespace BoplExtraAbilities
             }
             else menuMaterials.Remove(slot);
 
-            foreach (SelectColor sc in Object.FindObjectsOfType<SelectColor>())
+            foreach (SelectColor sc in showing)
             {
-                if (sc == null || sc.selectedIndex != slot || sc.playerColors != Palette) continue;
                 foreach (Image img in new[] { sc.character, sc.wobbleCharacter, sc.readyCharacter })
                 {
                     if (img == null) continue;
@@ -163,6 +180,13 @@ namespace BoplExtraAbilities
         /// <summary>Every frame: rainbows, and sharing colours online.</summary>
         internal static void Tick()
         {
+            if (customs.Count > 0 && Time.unscaledTime >= nextScan)
+            {
+                nextScan = Time.unscaledTime + 0.5f;
+                try { FindCopies(); }
+                catch (System.Exception e) { AbilityRegistry.LogOnce("colscan", "Colour copy scan failed: " + e); }
+            }
+
             float hue = Mathf.Repeat(Time.unscaledTime * 0.3f, 1f);
             foreach (KeyValuePair<int, Custom> kv in customs)
             {
@@ -173,6 +197,40 @@ namespace BoplExtraAbilities
 
             try { SyncOnline(); }
             catch (System.Exception e) { AbilityRegistry.LogOnce("colsync", "Sharing colours online failed: " + e); }
+        }
+
+        /// <summary>
+        /// During a match the game may use copies of a colour's material ("Name (Instance)").
+        /// Find those for every custom colour, so they change too.
+        /// </summary>
+        private static void FindCopies()
+        {
+            if (Palette == null) return;
+            var names = new Dictionary<string, int>();
+            foreach (int slot in customs.Keys)
+            {
+                if (!ValidSlot(slot)) continue;
+                PlayerColor pc = Palette[slot];
+                if (pc.playerMaterial != null) names[pc.playerMaterial.name] = slot;
+                if (pc.uiMaterial != null) names[pc.uiMaterial.name] = slot;
+            }
+            if (names.Count == 0) return;
+
+            void Consider(Material m)
+            {
+                if (m == null) return;
+                string n = m.name;
+                while (n.EndsWith(" (Instance)")) n = n.Substring(0, n.Length - " (Instance)".Length);
+                if (!names.TryGetValue(n, out int slot)) return;
+                PlayerColor pc = Palette[slot];
+                if (m == pc.playerMaterial || m == pc.uiMaterial) return;
+                if (!copies.TryGetValue(slot, out HashSet<Material> set)) copies[slot] = set = new HashSet<Material>();
+                if (set.Add(m) && customs.TryGetValue(slot, out Custom c) && !c.rainbow) SetMain(m, c.colour);
+            }
+
+            foreach (Renderer r in Object.FindObjectsOfType<Renderer>()) Consider(r.sharedMaterial);
+            foreach (Image img in Object.FindObjectsOfType<Image>()) Consider(img.material);
+            foreach (Player p in PlayerHandler.Get()?.PlayerList() ?? new List<Player>()) Consider(p?.Color);
         }
 
         // ------------------------------------------------------------------ online

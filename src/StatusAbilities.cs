@@ -6,21 +6,22 @@ using UnityEngine;
 namespace BoplExtraAbilities
 {
     /// <summary>
-    /// Four press-and-go abilities (built like the game's Teleport):
-    /// - Juggernaut: for 5 seconds you can't be killed, and anyone you run into dies.
+    /// Two press-and-go abilities (built like the game's Teleport):
+    /// - Invincible: for 5 seconds you can't be killed, and anyone you run into dies.
+    ///   Stars in your colour spin around you.
     /// - Flame: for 5 seconds your slime trail leaves fire. Each fire burns for 3 seconds,
     ///   and anyone else who touches it dies.
-    /// - Speed Up: you're faster for 6 seconds.
-    /// - Slow Down: everyone else is slower for 5 seconds.
+    /// And the effects of the Speed Up and Slow Down guns (see GravityGun.cs): whoever is hit
+    /// gets faster for 6 seconds or slower for 5 seconds.
     ///
     /// Everything that affects the game runs inside its synced simulation with its own
     /// fixed-point numbers, so it's the same for everyone online.
     /// </summary>
     public static class PlayerEffects
     {
-        public enum Kind { Juggernaut, Flame, SpeedUp, SlowDown }
+        public enum Kind { Invincible, Flame, SpeedUp, SlowDown }
 
-        public static readonly Fix JuggernautSeconds = (Fix)5L;
+        public static readonly Fix InvincibleSeconds = (Fix)5L;
         public static readonly Fix FlameSeconds = (Fix)5L;
         public static readonly Fix FireSeconds = (Fix)3L;
         public static readonly Fix SpeedUpSeconds = (Fix)6L;
@@ -37,7 +38,7 @@ namespace BoplExtraAbilities
         private static Fix Now => Updater.SimTimeSinceLevelLoaded;
 
         // playerId -> end time, per effect
-        private static readonly Dictionary<int, Fix> juggernaut = new Dictionary<int, Fix>();
+        private static readonly Dictionary<int, Fix> invincible = new Dictionary<int, Fix>();
         private static readonly Dictionary<int, Fix> flame = new Dictionary<int, Fix>();
         private static readonly Dictionary<int, Fix> speedUntil = new Dictionary<int, Fix>();
         private static readonly Dictionary<int, Fix> speedFactor = new Dictionary<int, Fix>();
@@ -59,7 +60,7 @@ namespace BoplExtraAbilities
 
         private static bool Active(Dictionary<int, Fix> d, int id) => d.TryGetValue(id, out Fix until) && Now < until;
 
-        public static bool IsJuggernaut(int id) => Active(juggernaut, id);
+        public static bool IsInvincible(int id) => Active(invincible, id);
         public static bool IsFlaming(int id) => Active(flame, id);
 
         public static Fix TimeFactor(int id)
@@ -80,9 +81,9 @@ namespace BoplExtraAbilities
 
             switch (kind)
             {
-                case Kind.Juggernaut:
-                    juggernaut[casterId] = Now + JuggernautSeconds;
-                    StatusVisual.Show(casterId, kind, JuggernautSeconds);
+                case Kind.Invincible:
+                    invincible[casterId] = Now + InvincibleSeconds;
+                    StarsVisual.Show(casterId, InvincibleSeconds);
                     AudioManager.Get()?.Play("transform1");
                     break;
                 case Kind.Flame:
@@ -91,23 +92,17 @@ namespace BoplExtraAbilities
                     StatusVisual.Show(casterId, kind, FlameSeconds);
                     AudioManager.Get()?.Play("startEngine");
                     break;
-                case Kind.SpeedUp:
-                    speedUntil[casterId] = Now + SpeedUpSeconds;
-                    speedFactor[casterId] = SpeedUpFactor;
-                    StatusVisual.Show(casterId, kind, SpeedUpSeconds);
-                    AudioManager.Get()?.Play("dash");
-                    break;
-                case Kind.SlowDown:
-                    foreach (Player p in handler.PlayerList())
-                    {
-                        if (p == null || p.Team == caster.Team || !p.IsAlive) continue;
-                        speedUntil[p.Id] = Now + SlowDownSeconds;
-                        speedFactor[p.Id] = SlowDownFactor;
-                        StatusVisual.Show(p.Id, kind, SlowDownSeconds);
-                    }
-                    AudioManager.Get()?.Play("shrink");
-                    break;
             }
+        }
+
+        /// <summary>Speed Up / Slow Down gun hit: that player gets faster or slower for a while.</summary>
+        public static void ChangeSpeed(int playerId, bool faster)
+        {
+            Fix seconds = faster ? SpeedUpSeconds : SlowDownSeconds;
+            speedUntil[playerId] = Now + seconds;
+            speedFactor[playerId] = faster ? SpeedUpFactor : SlowDownFactor;
+            StatusVisual.Show(playerId, faster ? Kind.SpeedUp : Kind.SlowDown, seconds);
+            AudioManager.Get()?.Play(faster ? "dash" : "shrink");
         }
 
         /// <summary>Runs every tick for each player, after the game has updated them.</summary>
@@ -157,8 +152,8 @@ namespace BoplExtraAbilities
                 }
             }
 
-            // Juggernaut: anyone you run into dies.
-            if (IsJuggernaut(p.Id) && mine.Count > 0)
+            // Invincible: anyone you run into dies.
+            if (IsInvincible(p.Id) && mine.Count > 0)
             {
                 foreach (Player other in PlayerHandler.Get().PlayerList())
                 {
@@ -187,7 +182,7 @@ namespace BoplExtraAbilities
 
         internal static void ClearAll()
         {
-            juggernaut.Clear();
+            invincible.Clear();
             flame.Clear();
             speedUntil.Clear();
             speedFactor.Clear();
@@ -266,7 +261,7 @@ namespace BoplExtraAbilities
         }
     }
 
-    /// <summary>Juggernaut: can't be killed.</summary>
+    /// <summary>Invincible: can't be killed.</summary>
     [HarmonyPatch(typeof(PlayerCollision), nameof(PlayerCollision.IsInvulnerable), MethodType.Getter)]
     internal static class PlayerCollision_IsInvulnerable_Patch
     {
@@ -274,7 +269,7 @@ namespace BoplExtraAbilities
         private static void Postfix(PlayerCollision __instance, ref bool __result)
         {
             if (__result || __instance.playerIdHolder == null) return;
-            if (PlayerEffects.IsJuggernaut(__instance.playerIdHolder.GetPlayerId())) __result = true;
+            if (PlayerEffects.IsInvincible(__instance.playerIdHolder.GetPlayerId())) __result = true;
         }
     }
 
@@ -299,7 +294,7 @@ namespace BoplExtraAbilities
 
     // ------------------------------------------------------------------ visuals
 
-    /// <summary>A ring around an affected player (red spiky for Juggernaut, orange for Flame, green for Speed Up, blue for Slow Down). Visual only.</summary>
+    /// <summary>A ring around an affected player (red spiky for Invincible, orange for Flame, green for Speed Up, blue for Slow Down). Visual only.</summary>
     public class StatusVisual : MonoBehaviour
     {
         private int playerId;
@@ -321,10 +316,10 @@ namespace BoplExtraAbilities
             v.ring.widthMultiplier = 0.16f;
             v.ring.material = new Material(Shader.Find("Sprites/Default"));
             v.ring.sortingOrder = 60;
-            Color c = kind == PlayerEffects.Kind.Juggernaut ? new Color(1f, 0.2f, 0.2f)
+            Color c = kind == PlayerEffects.Kind.Invincible ? new Color(1f, 0.2f, 0.2f)
                     : kind == PlayerEffects.Kind.Flame ? new Color(1f, 0.55f, 0.1f)
                     : kind == PlayerEffects.Kind.SpeedUp ? new Color(0.3f, 1f, 0.4f)
-                    : new Color(0.35f, 0.65f, 1f);
+                    : new Color(1f, 0.55f, 0.1f);
             v.ring.startColor = v.ring.endColor = c;
         }
 
@@ -346,13 +341,73 @@ namespace BoplExtraAbilities
             {
                 float a = i / (float)ring.positionCount * Mathf.PI * 2f + spin;
                 float rr = r;
-                if (kind == PlayerEffects.Kind.Juggernaut) rr *= i % 2 == 0 ? 1.18f : 0.92f;   // spikes
+                if (kind == PlayerEffects.Kind.Invincible) rr *= i % 2 == 0 ? 1.18f : 0.92f;   // spikes
                 if (kind == PlayerEffects.Kind.Flame) rr *= 1f + 0.12f * Mathf.Sin(i * 1.7f + age * 15f);
                 ring.SetPosition(i, new Vector3(Mathf.Cos(a) * rr, Mathf.Sin(a) * rr, 0f));
             }
             // Blink near the end.
             bool blink = seconds - age < 1f && Mathf.Repeat(age * 8f, 1f) < 0.5f;
             ring.enabled = !blink;
+        }
+    }
+
+    /// <summary>Invincible: stars in the bopple's own colour circling around it. Visual only.</summary>
+    public class StarsVisual : MonoBehaviour
+    {
+        private const int Count = 6;
+        private static Sprite star;
+        private int playerId;
+        private float seconds, age;
+        private readonly SpriteRenderer[] stars = new SpriteRenderer[Count];
+
+        public static void Show(int playerId, Fix duration)
+        {
+            if (star == null) star = IconPainter.PaintStar(0.7f);
+            var go = new GameObject("InvincibleStars_" + playerId);
+            var v = go.AddComponent<StarsVisual>();
+            v.playerId = playerId;
+            v.seconds = (float)duration;
+            for (int i = 0; i < Count; i++)
+            {
+                var s = new GameObject("Star");
+                s.transform.SetParent(go.transform, false);
+                v.stars[i] = s.AddComponent<SpriteRenderer>();
+                v.stars[i].sprite = star;
+                v.stars[i].sortingOrder = 60;
+            }
+        }
+
+        private void LateUpdate()
+        {
+            age += Time.deltaTime;
+            Player p = PlayerHandler.Get()?.GetPlayer(playerId);
+            if (p == null || !p.IsAlive || age > seconds)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            transform.position = new Vector3((float)p.Position.x, (float)p.Position.y, 0f);
+
+            // The bopple's own colour (follows the colour picker, rainbow included).
+            Color colour = Color.white;
+            Material m = p.Color;
+            if (m != null) colour = m.GetColor(BoppleColors.MainColour);
+            colour = Color.Lerp(colour, Color.white, 0.15f);
+            colour.a = 1f;
+            bool blink = seconds - age < 1f && Mathf.Repeat(age * 8f, 1f) < 0.5f;
+
+            float scale = Mathf.Max(0.5f, (float)p.Scale);
+            for (int i = 0; i < Count; i++)
+            {
+                float a = age * 3f + i * Mathf.PI * 2f / Count;
+                float r = 1.6f * scale;
+                stars[i].transform.localPosition = new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r * 0.85f, 0f);
+                stars[i].transform.localRotation = Quaternion.Euler(0f, 0f, age * 200f + i * 30f);
+                float pulse = 0.85f + 0.2f * Mathf.Sin(age * 9f + i);
+                stars[i].transform.localScale = Vector3.one * pulse * scale;
+                stars[i].color = colour;
+                stars[i].enabled = !blink;
+            }
         }
     }
 

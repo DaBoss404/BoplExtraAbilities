@@ -20,7 +20,7 @@ namespace BoplExtraAbilities
         public const string BlackHoleBombName = "Black Hole Bomb";
         public const string GravityGunName = "Gravity Gun";
         public const string GauntletName = "Gauntlet";
-        public const string JuggernautName = "Juggernaut";
+        public const string InvincibleName = "Invincible";
         public const string FlameName = "Flame";
         public const string SpeedUpName = "Speed Up";
         public const string SlowDownName = "Slow Down";
@@ -30,17 +30,17 @@ namespace BoplExtraAbilities
         public static readonly Fix GravityGunCooldown = (Fix)6L;
         /// <summary>The Gauntlet's long charge-up.</summary>
         public static readonly Fix GauntletCooldown = (Fix)30L;
-        public static readonly Fix JuggernautCooldown = (Fix)12L;
+        public static readonly Fix InvincibleCooldown = (Fix)12L;
         public static readonly Fix FlameCooldown = (Fix)12L;
-        public static readonly Fix SpeedUpCooldown = (Fix)10L;
-        public static readonly Fix SlowDownCooldown = (Fix)12L;
+        public static readonly Fix SpeedUpCooldown = (Fix)8L;
+        public static readonly Fix SlowDownCooldown = (Fix)8L;
 
         private static bool built;
         private static bool failed;
         private static GameObject holder;
         // The abilities that were built successfully, in a fixed order.
         private static readonly List<NamedSprite> entries = new List<NamedSprite>();
-        private static readonly HashSet<string> OurNames = new HashSet<string> { BlackHoleBombName, GravityGunName, GauntletName, JuggernautName, FlameName, SpeedUpName, SlowDownName };
+        private static readonly HashSet<string> OurNames = new HashSet<string> { BlackHoleBombName, GravityGunName, GauntletName, InvincibleName, FlameName, SpeedUpName, SlowDownName };
 
         /// <summary>Prefab of the game's real black hole (taken from the vanilla Black Hole ability).</summary>
         internal static GameObject BlackHolePrefab;
@@ -149,12 +149,12 @@ namespace BoplExtraAbilities
                 blackHoleBombBase = grenadeEntry.associatedGameObject;
                 // Each ability is built on its own: if one fails, the others still work.
                 TryBuild(BlackHoleBombName, () => BuildBlackHoleBomb(grenadeEntry));
-                TryBuild(GravityGunName, () => BuildGravityGun(list, grenadeEntry.sprite));
+                TryBuild(GravityGunName, () => BuildBeamGun(list, GravityGunName, IconPainter.Kind.GravityGun, BeamKind.Gravity, GravityGunCooldown, grenadeEntry.sprite));
                 TryBuild(GauntletName, () => BuildGauntlet(list, grenadeEntry.sprite));
-                TryBuild(JuggernautName, () => BuildEffect(list, JuggernautName, IconPainter.Kind.Juggernaut, PlayerEffects.Kind.Juggernaut, JuggernautCooldown, grenadeEntry.sprite));
+                TryBuild(InvincibleName, () => BuildEffect(list, InvincibleName, IconPainter.Kind.Invincible, PlayerEffects.Kind.Invincible, InvincibleCooldown, grenadeEntry.sprite));
                 TryBuild(FlameName, () => BuildEffect(list, FlameName, IconPainter.Kind.Flame, PlayerEffects.Kind.Flame, FlameCooldown, grenadeEntry.sprite));
-                TryBuild(SpeedUpName, () => BuildEffect(list, SpeedUpName, IconPainter.Kind.SpeedUp, PlayerEffects.Kind.SpeedUp, SpeedUpCooldown, grenadeEntry.sprite));
-                TryBuild(SlowDownName, () => BuildEffect(list, SlowDownName, IconPainter.Kind.SlowDown, PlayerEffects.Kind.SlowDown, SlowDownCooldown, grenadeEntry.sprite));
+                TryBuild(SpeedUpName, () => BuildBeamGun(list, SpeedUpName, IconPainter.Kind.SpeedUp, BeamKind.SpeedUp, SpeedUpCooldown, grenadeEntry.sprite));
+                TryBuild(SlowDownName, () => BuildBeamGun(list, SlowDownName, IconPainter.Kind.SlowDown, BeamKind.SlowDown, SlowDownCooldown, grenadeEntry.sprite));
                 built = true;
                 Plugin.Log.LogInfo($"Built abilities (from {from}; based on '{grenadeEntry.name}', black hole from '{BlackHolePrefab.name}').");
             }
@@ -220,37 +220,48 @@ namespace BoplExtraAbilities
             return new NamedSprite(BlackHoleBombName, icon, ability, true);
         }
 
-        private static NamedSprite BuildGravityGun(NamedSpriteList list, Sprite iconSizeReference)
+        /// <summary>
+        /// A copy of one of the game's aimable ray guns (you turn into the gun, aim, and let go to
+        /// fire), with its shot swapped for one of our beams.
+        /// </summary>
+        private static NamedSprite BuildBeamGun(NamedSpriteList list, string name, IconPainter.Kind iconKind,
+                                                BeamKind kind, Fix cooldown, Sprite iconSizeReference)
         {
-            Sprite icon = IconPainter.PaintIcon(IconPainter.Kind.GravityGun, iconSizeReference);
+            Sprite icon = IconPainter.PaintIcon(iconKind, iconSizeReference);
             OurTextures.Add(icon.texture);
 
-            // Preferred: a copy of one of the game's aimable ray guns (you turn into the gun, aim,
-            // and release to fire), with its shot swapped for the gravity beam.
             GameObject baseGun = FindGunBase(list, out string baseName);
-            if (baseGun != null)
+            if (baseGun == null) throw new System.Exception("No aimable gun ability found to build the " + name + " from.");
+
+            // Remember what the game's ray can hit, so our beams hit the same things
+            // (players in every form they can be in).
+            if (GravityGunCaster.VanillaMask == 0)
             {
-                GameObject gun = Object.Instantiate(baseGun, holder.transform);
-                gun.name = GravityGunName; // must equal the list entry name (used for online sync)
-                SetCooldown(gun, GravityGunCooldown);
-                foreach (IGun old in gun.GetComponents<IGun>())
+                foreach (ShootQuantum q in Resources.FindObjectsOfTypeAll<ShootQuantum>())
                 {
-                    Object.DestroyImmediate((Component)old);
+                    int m = q.collisionMask.value, keep = 0;
+                    for (int layer = 0; layer < 32; layer++)
+                    {
+                        if ((m & (1 << layer)) == 0) continue;
+                        string ln = LayerMask.LayerToName(layer).ToLowerInvariant();
+                        if (ln.Contains("player") || ln.Contains("hurt") || ln.Contains("ability")) keep |= 1 << layer;
+                    }
+                    GravityGunCaster.VanillaMask = keep;
+                    LogOnce("beammask", $"Beam can hit layers: {keep} (from the game's ray gun's {m}).");
+                    break;
                 }
-                gun.AddComponent<GravityGunShooter>();
-                Plugin.Log.LogInfo($"Gravity Gun is based on the '{baseName}' gun.");
-                return new NamedSprite(GravityGunName, icon, gun, true);
             }
 
-            // Fallback: an "instant" ability that fires straight away in the aim direction.
-            Plugin.Log.LogWarning("No aimable gun found to base the Gravity Gun on; using the instant version.");
-            GameObject ability = new GameObject(GravityGunName);
-            ability.transform.SetParent(holder.transform, false);
-            ability.AddComponent<FixTransform>();
-            InstantAbility instant = ability.AddComponent<InstantAbility>();
-            instant.cooldown = GravityGunCooldown;
-            ability.AddComponent<GravityGunCaster>();
-            return new NamedSprite(GravityGunName, icon, ability, true);
+            GameObject gun = Object.Instantiate(baseGun, holder.transform);
+            gun.name = name; // must equal the list entry name (used for online sync)
+            SetCooldown(gun, cooldown);
+            foreach (IGun old in gun.GetComponents<IGun>())
+            {
+                Object.DestroyImmediate((Component)old);
+            }
+            gun.AddComponent<GravityGunShooter>().kind = kind;
+            Plugin.Log.LogInfo($"{name} is based on the '{baseName}' gun.");
+            return new NamedSprite(name, icon, gun, true);
         }
 
         private static NamedSprite BuildGauntlet(NamedSpriteList list, Sprite iconSizeReference)
@@ -288,8 +299,10 @@ namespace BoplExtraAbilities
             spell.soundEffectOnCast = "lightning";
 
             Sprite main = MainSprite(gauntlet);
-            GauntletVisual.OpenSprite = IconPainter.PaintGauntlet(main, snapped: false);
-            GauntletVisual.SnapSprite = IconPainter.PaintGauntlet(main, snapped: true);
+            GauntletVisual.OpenHand = IconPainter.PaintGauntlet(main, snapped: false, layer: 1);
+            GauntletVisual.OpenDetails = IconPainter.PaintGauntlet(main, snapped: false, layer: 2);
+            GauntletVisual.SnapHand = IconPainter.PaintGauntlet(main, snapped: true, layer: 1);
+            GauntletVisual.SnapDetails = IconPainter.PaintGauntlet(main, snapped: true, layer: 2);
             gauntlet.AddComponent<GauntletVisual>();
             Plugin.Log.LogInfo($"Gauntlet is based on '{baseName}'.");
             return new NamedSprite(GauntletName, icon, gauntlet, true);

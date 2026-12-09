@@ -13,20 +13,20 @@ namespace BoplExtraAbilities
     ///   different object while using many abilities (rock, roll, drill...). Keying by player id
     ///   means the effect follows them through all of those.
     /// - The end time is measured on the game's synced simulation clock, so it lasts exactly
-    ///   10 seconds and ends on the same frame for every player online.
+    ///   5 seconds and ends on the same frame for every player online.
     /// - Nothing about the player is changed permanently: we only flip the direction gravity is
     ///   applied while the effect is active. When it ends (or the player dies, or a new round
     ///   starts) gravity is simply applied normally again.
     /// </summary>
     public static class GravityReversal
     {
-        public static readonly Fix DurationSeconds = (Fix)10L;
+        public static readonly Fix DurationSeconds = (Fix)5L;
 
         private static readonly Dictionary<int, Fix> endTimeByPlayer = new Dictionary<int, Fix>();
 
         public static Fix Now => Updater.SimTimeSinceLevelLoaded;
 
-        /// <summary>Reverse this player's gravity for 10 seconds. Being hit again restarts the 10 seconds.</summary>
+        /// <summary>Reverse this player's gravity for 5 seconds. Being hit again restarts the 5 seconds.</summary>
         public static void Apply(int playerId)
         {
             endTimeByPlayer[playerId] = Now + DurationSeconds;
@@ -55,8 +55,15 @@ namespace BoplExtraAbilities
         {
             if (c == null) return -1;
             IPlayerIdHolder holder = c.GetComponent<IPlayerIdHolder>();
-            if (holder == null) return -1;
-            return holder.GetPlayerId();
+            if (holder != null) return holder.GetPlayerId();
+            // Other forms a bopple can be in (gun, ability shapes, hitbox parts).
+            PlayerCollision col = c.GetComponent<PlayerCollision>() ?? c.GetComponentInParent<PlayerCollision>();
+            if (col != null && col.playerIdHolder != null) return col.playerIdHolder.GetPlayerId();
+            holder = c.GetComponentInParent<IPlayerIdHolder>();
+            if (holder != null) return holder.GetPlayerId();
+            Ability ability = c.GetComponentInParent<Ability>();
+            if (ability != null) return ability.GetPlayerInfo().playerId;
+            return -1;
         }
     }
 

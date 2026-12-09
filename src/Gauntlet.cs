@@ -112,36 +112,121 @@ namespace BoplExtraAbilities
 
     // ------------------------------------------------------------------ visuals
 
-    /// <summary>Draws the golden gauntlet instead of the Time Stop caster, and the snap at the end. Visual only.</summary>
+    /// <summary>
+    /// Draws the gauntlet instead of the Time Stop caster: your bopple squishes and stretches
+    /// and morphs into a gauntlet in your own colour (with a golden cuff and the six stones),
+    /// which punches up when it snaps. Visual only.
+    /// </summary>
     public class GauntletVisual : MonoBehaviour
     {
-        internal static Sprite OpenSprite;
-        internal static Sprite SnapSprite;
+        internal static Sprite OpenHand, OpenDetails, SnapHand, SnapDetails;
+
+        private const float MorphSeconds = 0.4f;
 
         private SpriteRenderer main;
-        private SpriteRenderer glove;
+        private Transform root;
+        private SpriteRenderer hand, details, blob;
         private CastSpell spell;
+        private Ability ability;
+        private float age, snapAge = -1f;
+        private bool wasSnapping;
 
         private void Awake()
         {
             main = GetComponent<SpriteRenderer>();
             spell = GetComponent<CastSpell>();
-            var go = new GameObject("GauntletSprite");
-            go.transform.SetParent(transform, false);
-            glove = go.AddComponent<SpriteRenderer>();
+            ability = GetComponent<Ability>();
+            root = new GameObject("Gauntlet").transform;
+            root.SetParent(transform, false);
+            blob = Child("Blob");
+            blob.transform.SetParent(transform, false); // not inside the growing gauntlet
+            hand = Child("Hand");
+            details = Child("Details");
+        }
+
+        private SpriteRenderer Child(string name)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(root, false);
+            return go.AddComponent<SpriteRenderer>();
+        }
+
+        private void OnEnable()
+        {
+            age = 0f;
+            snapAge = -1f;
+            wasSnapping = false;
+        }
+
+        private static float Elastic(float t)
+        {
+            // 0 -> overshoot -> 1, like a bouncy pop.
+            t = Mathf.Clamp01(t);
+            return 1f - Mathf.Cos(t * Mathf.PI * 2.5f) * Mathf.Exp(-t * 5f);
         }
 
         private void LateUpdate()
         {
             if (main == null) return;
+            age += Time.deltaTime;
             main.enabled = false;
-            glove.sortingLayerID = main.sortingLayerID;
-            glove.sortingOrder = main.sortingOrder;
+
+            // Your bopple and its colour.
+            Material playerMat = null;
+            Sprite slimeSprite = null;
+            Color colour = Color.white;
+            if (ability != null)
+            {
+                PlayerInfo info = ability.GetPlayerInfo();
+                playerMat = info.playerMaterial;
+                SpriteRenderer sr = info.slimeController != null ? info.slimeController.GetPlayerSprite() : null;
+                if (sr != null) slimeSprite = sr.sprite;
+                if (playerMat != null) colour = playerMat.GetColor(BoppleColors.MainColour);
+            }
+            colour.a = 1f;
+
             bool snapping = spell != null && spell.isCastingSpell;
-            glove.sprite = snapping ? SnapSprite : OpenSprite;
-            // Keep the glove upright, with a gentle float.
-            glove.transform.rotation = Quaternion.identity;
-            glove.transform.localPosition = new Vector3(0f, snapping ? 0f : Mathf.Sin(Time.time * 3f) * 0.08f, 0f);
+            if (snapping && !wasSnapping) snapAge = 0f;
+            wasSnapping = snapping;
+            if (snapAge >= 0f) snapAge += Time.deltaTime;
+
+            hand.sprite = snapping ? SnapHand : OpenHand;
+            details.sprite = snapping ? SnapDetails : OpenDetails;
+            hand.color = Color.Lerp(colour, Color.white, 0.12f);
+            foreach (SpriteRenderer r in new[] { blob, hand, details })
+            {
+                r.sortingLayerID = main.sortingLayerID;
+            }
+            blob.sortingOrder = main.sortingOrder;
+            hand.sortingOrder = main.sortingOrder + 1;
+            details.sortingOrder = main.sortingOrder + 2;
+
+            root.rotation = Quaternion.identity;
+            blob.transform.rotation = Quaternion.identity;
+
+            // The morph: the bopple stretches up and fades while the gauntlet pops out of it.
+            float t = age / MorphSeconds;
+            if (t < 1f && slimeSprite != null)
+            {
+                blob.enabled = true;
+                blob.sprite = slimeSprite;
+                if (playerMat != null) blob.sharedMaterial = playerMat;
+                float squash = Mathf.Sin(Mathf.Clamp01(t * 1.4f) * Mathf.PI);
+                blob.transform.localScale = new Vector3(1f - 0.45f * t, 1f + 0.6f * squash, 1f);
+                blob.color = new Color(1f, 1f, 1f, 1f - Mathf.SmoothStep(0.3f, 1f, t));
+            }
+            else blob.enabled = false;
+
+            float grow = Elastic((age - MorphSeconds * 0.25f) / MorphSeconds);
+            Color fade = new Color(1f, 1f, 1f, Mathf.Clamp01((age - MorphSeconds * 0.2f) / (MorphSeconds * 0.4f)));
+            hand.color = new Color(hand.color.r, hand.color.g, hand.color.b, fade.a);
+            details.color = fade;
+
+            // Gentle float while channelling; a punch when it snaps.
+            float punch = snapAge >= 0f ? 1f + 0.3f * Mathf.Sin(Mathf.Clamp01(snapAge / 0.25f) * Mathf.PI) : 1f;
+            float wobble = 1f + 0.03f * Mathf.Sin(age * 6f);
+            root.localScale = new Vector3(grow * wobble * punch, grow * (2f - wobble) * punch, 1f);
+            root.localPosition = new Vector3(0f, snapping ? 0f : Mathf.Sin(age * 3f) * 0.08f, 0f);
         }
     }
 

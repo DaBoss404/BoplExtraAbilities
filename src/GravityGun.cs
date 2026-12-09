@@ -3,9 +3,13 @@ using UnityEngine;
 
 namespace BoplExtraAbilities
 {
+    /// <summary>What a beam does to the player it hits.</summary>
+    public enum BeamKind { Gravity, SpeedUp, SlowDown }
+
     /// <summary>
     /// The Gravity Gun. Pressing the ability button instantly fires a beam in the aim direction.
-    /// The first player it reaches has their gravity reversed for 10 seconds.
+    /// The first player it reaches has their gravity reversed for 5 seconds.
+    /// The same beam (in other colours) is used by the Speed Up and Slow Down guns.
     ///
     /// The hit check uses the game's own deterministic raycast (DetPhysics), against walls and
     /// players, on the synced simulation tick, so every player online sees the same result.
@@ -49,36 +53,52 @@ namespace BoplExtraAbilities
             Fix startOffset = (Fix)2L * shooter.Scale;
             Vec2 start = origin + dir * startOffset;
 
-            FireBeam(start, dir, shooterId, alreadyBounced: false);
+            FireBeam(start, dir, shooterId, alreadyBounced: false, BeamKind.Gravity);
         }
+
+        /// <summary>What the game's own ray gun can hit (copied from it when the mod starts).</summary>
+        internal static int VanillaMask;
 
         /// <summary>
         /// Fires the gravity beam from <paramref name="start"/>: finds who it hits, flips their gravity,
         /// plays the sounds and shows the beam. Used by both the aimable gun and the instant fallback.
         /// </summary>
-        public static void FireBeam(Vec2 start, Vec2 dir, int shooterId, bool alreadyBounced)
+        public static void FireBeam(Vec2 start, Vec2 dir, int shooterId, bool alreadyBounced, BeamKind kind)
         {
             if (Vec2.SqrMagnitude(dir) < (Fix)0.0001f) dir = Vec2.up;
             dir = Vec2.Normalized(dir);
 
             var points = new System.Collections.Generic.List<Vec2> { start };
-            int victimId = Trace(start, dir, shooterId, alreadyBounced ? MaxWaterBounces : 0, points, out PlayerPhysics victimPhysics, out bool hitProjectile);
+            int victimId = Trace(start, dir, shooterId, alreadyBounced ? MaxWaterBounces : 0, kind, points, out PlayerPhysics victimPhysics, out bool hitProjectile);
 
             if (victimId >= 0)
             {
-                GravityReversal.Apply(victimId);
-                // If they were standing on something, pop them off it so they start falling upward.
-                if (victimPhysics != null && victimPhysics.IsGrounded())
+                switch (kind)
                 {
-                    victimPhysics.UnGround(true, false);
+                    case BeamKind.Gravity:
+                        GravityReversal.Apply(victimId);
+                        // If they were standing on something, pop them off it so they start falling upward.
+                        if (victimPhysics != null && victimPhysics.IsGrounded()) victimPhysics.UnGround(true, false);
+                        break;
+                    case BeamKind.SpeedUp:
+                        PlayerEffects.ChangeSpeed(victimId, faster: true);
+                        break;
+                    case BeamKind.SlowDown:
+                        PlayerEffects.ChangeSpeed(victimId, faster: false);
+                        break;
                 }
                 AudioManager.Get()?.Play("hookshotHitPlayer");
             }
 
             AudioManager.Get()?.Play("fireRaygun");
             if (hitProjectile) AudioManager.Get()?.Play("swap");
-            GravityBeamVisual.Spawn(points, victimId >= 0 || hitProjectile);
+            GravityBeamVisual.Spawn(points, victimId >= 0 || hitProjectile, BeamColour(kind));
         }
+
+        public static Color BeamColour(BeamKind kind)
+            => kind == BeamKind.SpeedUp ? new Color(0.30f, 1f, 0.40f)
+             : kind == BeamKind.SlowDown ? new Color(1f, 0.55f, 0.10f)
+             : GravityReversalVisual.Purple;
 
         /// <summary>How many times the beam can bounce off the water (the game's own beam bounces once).</summary>
         public const int MaxWaterBounces = 1;
@@ -89,13 +109,16 @@ namespace BoplExtraAbilities
         /// the shooter on the way back. Adds each corner to <paramref name="points"/>.
         /// Returns the id of the player hit, or -1.
         /// </summary>
-        private static int Trace(Vec2 pos, Vec2 dir, int shooterId, int bounces, System.Collections.Generic.List<Vec2> points, out PlayerPhysics victimPhysics, out bool hitProjectile)
+        private static int Trace(Vec2 pos, Vec2 dir, int shooterId, int bounces, BeamKind kind, System.Collections.Generic.List<Vec2> points, out PlayerPhysics victimPhysics, out bool hitProjectile)
         {
             victimPhysics = null;
             hitProjectile = false;
-            int mask = LayerMask.GetMask("wall", "Player", "Ability", "Projectile", "item");
+            int mask = LayerMask.GetMask("wall", "Player", "Ability", "Projectile", "item") | VanillaMask;
+            int waterLayer = LayerMask.NameToLayer("Water");
+            if (waterLayer >= 0) mask &= ~(1 << waterLayer); // we handle the water ourselves
             int wallLayer = LayerMask.NameToLayer("wall");
             Fix remaining = Range;
+            int passThroughs = 0;
 
             while (remaining > Fix.Zero)
             {
@@ -128,17 +151,27 @@ namespace BoplExtraAbilities
 
                 // Projectiles and thrown things: rockets get turned around, everything else falls up.
                 BoplBody thing = hit.pp.fixTrans.GetComponent<BoplBody>();
-                if (thing != null && hit.pp.fixTrans.GetComponent<PlayerPhysics>() == null)
+                if (thing != null && hit.pp.fixTrans.GetComponent<PlayerPhysics>() == null && GravityReversal.OwnerOf(hit.pp.fixTrans) < 0)
                 {
-                    hitProjectile = ProjectileReversal.Apply(thing);
+                    if (kind == BeamKind.Gravity) hitProjectile = ProjectileReversal.Apply(thing);
                     return -1;
                 }
 
                 int id = GravityReversal.OwnerOf(hit.pp.fixTrans);
-                // The shooter can only be hit by their own beam after it has bounced.
-                if (id < 0 || (id == shooterId && bounces == 0)) return -1;
+                if (id < 0) return -1;
+                // The shooter can only be hit by their own beam after it has bounced:
+                // before that, the beam passes through them.
+                if (id == shooterId && bounces == 0)
+                {
+                    if (++passThroughs > 4) return -1;
+                    Fix step = hit.nearDist + (Fix)0.3f;
+                    remaining -= step;
+                    pos = pos + dir * step;
+                    points.RemoveAt(points.Count - 1);
+                    continue;
+                }
 
-                victimPhysics = hit.pp.fixTrans.GetComponent<PlayerPhysics>();
+                victimPhysics = hit.pp.fixTrans.GetComponent<PlayerPhysics>() ?? hit.pp.fixTrans.GetComponentInParent<PlayerPhysics>();
                 return id;
             }
             return -1;
@@ -153,10 +186,13 @@ namespace BoplExtraAbilities
     /// </summary>
     public class GravityGunShooter : MonoBehaviour, IGun
     {
+        /// <summary>Which gun this is: Gravity Gun, Speed Up or Slow Down.</summary>
+        public BeamKind kind = BeamKind.Gravity;
+
         public void Shoot(Vec2 firepoint, Vec2 direction, ref bool hasFired, int playerId, bool alreadyHitWater)
         {
             hasFired = true;
-            GravityGunCaster.FireBeam(firepoint, direction, playerId, alreadyHitWater);
+            GravityGunCaster.FireBeam(firepoint, direction, playerId, alreadyHitWater, kind);
         }
     }
 
@@ -175,29 +211,33 @@ namespace BoplExtraAbilities
         private bool hitPlayer;
         private Vector3 end;
 
-        public static void Spawn(System.Collections.Generic.List<Vec2> corners, bool hitPlayer)
+        private Color colour = GravityReversalVisual.Purple;
+
+        public static void Spawn(System.Collections.Generic.List<Vec2> corners, bool hitPlayer, Color colour)
         {
             if (corners == null || corners.Count < 2) return;
             var pts = new Vector3[corners.Count];
             for (int i = 0; i < pts.Length; i++) pts[i] = new Vector3((float)corners[i].x, (float)corners[i].y, 0f);
 
             GameObject go = new GameObject("GravityBeam");
-            go.AddComponent<GravityBeamVisual>().Setup(pts, hitPlayer);
+            var v = go.AddComponent<GravityBeamVisual>();
+            v.colour = colour;
+            v.Setup(pts, hitPlayer);
         }
 
         private void Setup(Vector3[] pts, bool hit)
         {
             hitPlayer = hit;
             end = pts[pts.Length - 1];
-            glow = MakeLine(1.1f, new Color(0.6f, 0.25f, 1f, 0.35f), 40);
-            core = MakeLine(0.35f, new Color(0.95f, 0.85f, 1f, 1f), 41);
+            glow = MakeLine(1.1f, new Color(colour.r, colour.g, colour.b, 0.35f), 40);
+            core = MakeLine(0.35f, Color.Lerp(colour, Color.white, 0.8f), 41);
             glow.positionCount = core.positionCount = pts.Length;
             glow.SetPositions(pts);
             core.SetPositions(pts);
 
             if (hitPlayer)
             {
-                burst = MakeLine(0.2f, GravityReversalVisual.Purple, 42);
+                burst = MakeLine(0.2f, colour, 42);
                 burst.loop = true;
                 burst.positionCount = 24;
             }
@@ -243,7 +283,7 @@ namespace BoplExtraAbilities
                     float a = i / (float)burst.positionCount * Mathf.PI * 2f;
                     burst.SetPosition(i, end + new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * radius);
                 }
-                Color c = GravityReversalVisual.Purple;
+                Color c = colour;
                 c.a = fade;
                 burst.startColor = burst.endColor = c;
             }

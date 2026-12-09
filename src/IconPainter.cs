@@ -10,7 +10,7 @@ namespace BoplExtraAbilities
     /// </summary>
     internal static class IconPainter
     {
-        public enum Kind { BlackHoleBomb, GravityGun, Gauntlet, Juggernaut, Flame, SpeedUp, SlowDown }
+        public enum Kind { BlackHoleBomb, GravityGun, Gauntlet, Invincible, Flame, SpeedUp, SlowDown }
 
         private const int Size = 256;
 
@@ -50,7 +50,7 @@ namespace BoplExtraAbilities
                 {
                     case Kind.BlackHoleBomb: return BombIcon(x, y);
                     case Kind.Gauntlet: return Gauntlet(x * 0.9f, y * 0.9f - 0.02f, false);
-                    case Kind.Juggernaut: return JuggernautIcon(x, y);
+                    case Kind.Invincible: return InvincibleIcon(x, y);
                     case Kind.Flame: return FlameShape(x * 0.85f, y * 0.85f + 0.08f, 0f, true);
                     case Kind.SpeedUp: return SpeedIcon(x, y, faster: true);
                     case Kind.SlowDown: return SpeedIcon(x, y, faster: false);
@@ -110,7 +110,9 @@ namespace BoplExtraAbilities
         }
 
         /// <summary>The gauntlet you turn into (open hand, or snapping). Same size as the picture it replaces.</summary>
-        public static Sprite PaintGauntlet(Sprite reference, bool snapped)
+        /// <param name="layer">0: the whole golden gauntlet. 1: only the hand, in white, to be tinted in
+        /// the bopple's colour. 2: everything on top of the hand (outline, cuff, gems, flash).</param>
+        public static Sprite PaintGauntlet(Sprite reference, bool snapped, int layer = 0)
         {
             float world = 2f;
             if (reference != null)
@@ -119,7 +121,7 @@ namespace BoplExtraAbilities
                 float m = Mathf.Max(b.size.x, b.size.y);
                 if (m > 0.05f) world = m;
             }
-            return PaintSquare((u, v) => Gauntlet(u, v, snapped), "Gauntlet" + (snapped ? "Snap" : ""), Size / world);
+            return PaintSquare((u, v) => Gauntlet(u, v, snapped, layer), "Gauntlet" + (snapped ? "Snap" : "") + layer, Size / world);
         }
 
         /// <summary>A plain white filled circle, used behind our icons for the team colour.</summary>
@@ -129,6 +131,32 @@ namespace BoplExtraAbilities
         /// <summary>One frame of the fire left by the Flame ability.</summary>
         public static Sprite PaintFlame(int frame, float worldSize)
             => PaintSquare((u, v) => FlameShape(u, v, frame * 2.1f, false), "Flame" + frame, Size / Mathf.Max(0.2f, worldSize));
+
+        /// <summary>A white five-pointed star with a soft grey edge (tinted in the game).</summary>
+        public static Sprite PaintStar(float worldSize)
+            => PaintSquare((u, v) =>
+            {
+                float d = StarDistance(u, v, 0.92f, 0.42f) + 0.06f;
+                Color c = Over(Clear, new Color(0.55f, 0.55f, 0.6f), Cover(d - 0.06f));
+                return Over(c, Color.white, Cover(d));
+            }, "Star", Size / Mathf.Max(0.1f, worldSize));
+
+        /// <summary>Signed distance to a sharp five-pointed star (outer and inner radius); negative inside.</summary>
+        private static float StarDistance(float x, float y, float outer, float inner)
+        {
+            float best = float.MaxValue;
+            bool inside = false;
+            for (int i = 0; i < 10; i++)
+            {
+                float a0 = i * Mathf.PI / 5f, a1 = (i + 1) * Mathf.PI / 5f;
+                float r0 = i % 2 == 0 ? outer : inner, r1 = i % 2 == 0 ? inner : outer;
+                float x0 = Mathf.Sin(a0) * r0, y0 = Mathf.Cos(a0) * r0;
+                float x1 = Mathf.Sin(a1) * r1, y1 = Mathf.Cos(a1) * r1;
+                best = Mathf.Min(best, Segment(x, y, x0, y0, x1, y1));
+                if ((y0 > y) != (y1 > y) && x < (x1 - x0) * (y - y0) / (y1 - y0) + x0) inside = !inside;
+            }
+            return inside ? -best : best;
+        }
 
         /// <summary>A white ring (outline of a circle); thickness as a fraction of the radius.</summary>
         public static Sprite PaintRing(float pixelsPerUnit, float thickness)
@@ -310,9 +338,13 @@ namespace BoplExtraAbilities
         /// A golden gauntlet with six coloured gems, fingers up. When snapped, the middle finger
         /// and thumb meet and there's a flash.
         /// </summary>
-        private static Color Gauntlet(float x, float y, bool snapped)
+        private static Color Gauntlet(float x, float y, bool snapped, int layer = 0)
         {
             Color c = Clear;
+            bool hand_ = layer != 2, details = layer != 1;
+            Color skin = layer == 1 ? new Color(0.93f, 0.93f, 0.93f) : Gold;
+            Color skinLight = layer == 1 ? Color.white : GoldLight;
+            Color skinDark = layer == 1 ? new Color(0.70f, 0.70f, 0.70f) : GoldDark;
 
             // Shape pieces (signed distances).
             float cuff = RoundBox(x, y, 0f, -0.72f, 0.36f, 0.16f, 0.06f);
@@ -332,15 +364,20 @@ namespace BoplExtraAbilities
 
             float hand = Mathf.Min(Mathf.Min(palm, fingers), Mathf.Min(thumb, cuff));
 
-            // Outline, then the gold, then shading.
-            c = Over(c, GoldDark, Cover(hand - 0.035f));
-            c = Over(c, Gold, Cover(hand));
+            // Outline, then the hand, then shading.
+            if (details) c = Over(c, GoldDark, Cover(hand - 0.035f) * (layer == 2 ? 1f - Cover(hand) : 1f));
+            if (hand_)
+            {
+                c = Over(c, skin, Cover(hand));
+                for (int i = 0; i < 4; i++)
+                    c = Over(c, skinLight, Cover(RoundBox(x, y, fx[i] - 0.03f, (0.20f + fTop[i]) / 2f, 0.02f, (fTop[i] - 0.20f) / 2f, 0.02f)) * 0.7f);
+                // Knuckle line.
+                c = Over(c, skinDark, Cover(RoundBox(x, y, 0f, 0.10f, 0.38f, 0.015f, 0.01f)) * 0.8f);
+            }
+            if (!details) return c;
+            // Golden cuff.
             c = Over(c, GoldDark, Cover(cuff) * 0.9f);
             c = Over(c, Gold, Cover(RoundBox(x, y, 0f, -0.70f, 0.32f, 0.10f, 0.05f)));
-            for (int i = 0; i < 4; i++)
-                c = Over(c, GoldLight, Cover(RoundBox(x, y, fx[i] - 0.03f, (0.20f + fTop[i]) / 2f, 0.02f, (fTop[i] - 0.20f) / 2f, 0.02f)) * 0.7f);
-            // Knuckle line.
-            c = Over(c, GoldDark, Cover(RoundBox(x, y, 0f, 0.10f, 0.38f, 0.015f, 0.01f)) * 0.8f);
 
             // Gems: one on each finger (or knuckle), one on the thumb, the big one on the back of the hand.
             for (int i = 0; i < 4; i++)
@@ -376,8 +413,6 @@ namespace BoplExtraAbilities
         private static readonly Color FireRed = new Color(0.95f, 0.22f, 0.10f);
         private static readonly Color FireOrange = new Color(1.00f, 0.55f, 0.08f);
         private static readonly Color FireYellow = new Color(1.00f, 0.88f, 0.30f);
-        private static readonly Color Steel = new Color(0.62f, 0.66f, 0.72f);
-        private static readonly Color SteelDark = new Color(0.32f, 0.35f, 0.42f);
 
         /// <summary>A flame: red outside, orange, then yellow in the middle. <paramref name="phase"/> makes it flicker.</summary>
         private static Color FlameShape(float x, float y, float phase, bool outlined)
@@ -401,40 +436,33 @@ namespace BoplExtraAbilities
             return c;
         }
 
-        /// <summary>Ability icon: a red bopple in a steel helmet with spikes.</summary>
-        private static Color JuggernautIcon(float x, float y)
+        /// <summary>Ability icon: a big golden star with little sparkles.</summary>
+        private static Color InvincibleIcon(float x, float y)
         {
             Color c = Clear;
-            // Spikes on the helmet.
-            for (int i = -1; i <= 1; i++)
+            float d = StarDistance(x, y + 0.04f, 0.86f, 0.40f);
+            c = Over(c, YellowShade, Cover(d - 0.05f));
+            c = Over(c, Yellow, Cover(d));
+            c = Over(c, new Color(1f, 0.96f, 0.7f), Cover(StarDistance(x + 0.08f, y - 0.06f, 0.42f, 0.2f)) * 0.8f);
+            // Sparkles.
+            float[] sx = { -0.78f, 0.80f, 0.62f }, sy = { 0.62f, 0.55f, -0.72f };
+            for (int i = 0; i < 3; i++)
             {
-                float sx = i * 0.34f, sy = 0.38f + (i == 0 ? 0.08f : 0f);
-                float spike = Mathf.Max(Mathf.Abs(x - sx) * 2.4f + (y - sy - 0.42f), sy - y);
-                c = Over(c, SteelDark, Cover(spike - 0.03f));
-                c = Over(c, Steel, Cover(spike + 0.01f));
+                float px = x - sx[i], py = y - sy[i];
+                float spark = Mathf.Min(Mathf.Abs(px) * 4f + Mathf.Abs(py), Mathf.Abs(py) * 4f + Mathf.Abs(px)) - 0.16f;
+                c = Over(c, Color.white, Cover(spark * 0.5f));
             }
-            // Body.
-            float body = RoundBox(x, y, 0f, -0.20f, 0.66f, 0.50f, 0.40f);
-            c = Over(c, new Color(0.45f, 0.05f, 0.05f), Cover(body - 0.04f));
-            c = Over(c, new Color(0.90f, 0.15f, 0.15f), Cover(body));
-            // Helmet over the top half, with a visor slit.
-            float helmet = Mathf.Max(body, -(y - 0.02f));
-            c = Over(c, SteelDark, Cover(helmet));
-            c = Over(c, Steel, Cover(Mathf.Max(RoundBox(x, y, 0f, 0.05f, 0.60f, 0.40f, 0.34f), 0.06f - y)));
-            c = Over(c, Navy, Cover(RoundBox(x, y, 0.08f, 0.14f, 0.36f, 0.05f, 0.04f)));
-            c = Over(c, new Color(1f, 0.3f, 0.2f), Cover(Circle(x, y, 0.22f, 0.14f, 0.04f)));
-            // Angry mouth.
-            c = Over(c, Navy, Cover(Segment(x, y, -0.12f, -0.40f, 0.20f, -0.33f) - 0.035f));
             return c;
         }
 
-        /// <summary>Ability icon: green "fast-forward" arrows, or a blue hourglass.</summary>
+        /// <summary>Ability icon: green "fast-forward" arrows, or orange arrows pointing the other way.</summary>
         private static Color SpeedIcon(float x, float y, bool faster)
         {
             Color c = Clear;
-            if (faster)
+            if (!faster) x = -x; // mirror: the arrows point left
             {
-                Color green = new Color(0.30f, 0.90f, 0.40f), dark = new Color(0.08f, 0.40f, 0.15f);
+                Color green = faster ? new Color(0.30f, 0.90f, 0.40f) : new Color(1.00f, 0.55f, 0.10f);
+                Color dark = faster ? new Color(0.08f, 0.40f, 0.15f) : new Color(0.55f, 0.22f, 0.03f);
                 // Speed lines.
                 for (int i = -1; i <= 1; i++)
                     c = Over(c, Navy, Cover(Segment(x, y, -0.85f, i * 0.30f, -0.60f, i * 0.30f) - 0.04f) * 0.8f);
@@ -446,23 +474,6 @@ namespace BoplExtraAbilities
                     c = Over(c, dark, Cover(chev - 0.04f));
                     c = Over(c, green, Cover(chev));
                 }
-            }
-            else
-            {
-                Color blue = new Color(0.35f, 0.65f, 1f), dark = new Color(0.08f, 0.22f, 0.50f), sand = new Color(1f, 0.85f, 0.45f);
-                // Hourglass: two triangles between two caps.
-                float half = Mathf.Abs(y);
-                float glass = Mathf.Max(Mathf.Abs(x) - (0.08f + half * 0.55f), half - 0.58f);
-                c = Over(c, dark, Cover(glass - 0.05f));
-                c = Over(c, new Color(0.85f, 0.93f, 1f), Cover(glass));
-                // Sand: a little left at the top, a pile at the bottom, and a falling thread.
-                c = Over(c, sand, Cover(Mathf.Max(glass + 0.03f, -(y - 0.30f))) * (y > 0f ? 1f : 0f));
-                c = Over(c, sand, Cover(Mathf.Max(glass + 0.03f, y + 0.22f)));
-                c = Over(c, sand, Cover(Mathf.Max(Mathf.Abs(x) - 0.02f, Mathf.Abs(y + 0.05f) - 0.25f)));
-                c = Over(c, dark, Cover(RoundBox(x, y, 0f, 0.66f, 0.50f, 0.08f, 0.05f)));
-                c = Over(c, dark, Cover(RoundBox(x, y, 0f, -0.66f, 0.50f, 0.08f, 0.05f)));
-                c = Over(c, blue, Cover(RoundBox(x, y, 0f, 0.66f, 0.46f, 0.05f, 0.04f)));
-                c = Over(c, blue, Cover(RoundBox(x, y, 0f, -0.66f, 0.46f, 0.05f, 0.04f)));
             }
             return c;
         }
