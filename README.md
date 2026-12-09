@@ -123,7 +123,7 @@ Rebuild after changing anything. If you play online, everyone needs the rebuilt 
 - `StatusAbilities.cs` runs Invincible, Flame, and the Speed Up / Slow Down effects.
 - `ColorPicker.cs` is the colour picker, and `BoppleColors.cs` applies the colours and shares them with your friends through the Steam lobby. They only change how things look, never the game itself.
 - `IconBackground.cs` draws the round team-colour circle behind the mod's icons.
-- `GravityReversal.cs` flips the direction gravity is applied for affected players, timed on the game's synced clock, so it lasts exactly 10 seconds for everyone.
+- `GravityReversal.cs` flips the direction gravity is applied for affected players, timed on the game's synced clock, so it lasts exactly 5 seconds for everyone.
 - Everything that affects gameplay runs inside the game's synchronized update and uses its fixed-point numbers, so online games stay in sync. Visual effects run separately and can't cause desyncs.
 
 This repository contains no files from the game itself. It only refers to them when building.
