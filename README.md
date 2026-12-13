@@ -20,23 +20,23 @@ Press the ability button and you turn into a ray gun, just like the game's other
 - A spinning purple ring with an up-arrow shows who is affected. It blinks during the last 2 seconds.
 - After 3 seconds their gravity goes back to normal by itself. It also resets if they die or a new round starts.
 - **Save your teammate:** shoot someone who is already flying up and their gravity flips **back to normal** straight away.
-- Like the game's own beam, it **bounces off the water** once (not on space levels). Use it for trick shots, and the bounced beam can hit **you** too.
+- Like the game's own beam, it **bounces off the water** once (not on space levels). Use it for trick shots, and the bounced beam can hit **you** too: aim (nearly) **straight down at the water below you** and it bounces back up into you. This works for all three guns.
 - It also works on **projectiles**: shoot a rocket and it turns around; shoot a grenade, arrow or other thrown thing and its gravity flips, so it **falls up**.
 - Walls block the beam. Cooldown: 6 seconds.
 
 ## Gauntlet 🧤
 A golden gauntlet with six coloured gems.
 
-- It has a long charge-up: **15 seconds** from the start of the round, and the hold-to-snap charge is only about **1.5 seconds**.
+- It has a long charge-up: **22 seconds** from the start of the round, and you hold the button for **3 seconds** to snap.
 - Use it like Time Stop: hold the button. Your bopple squishes and **morphs into a gauntlet in your own colour** (golden cuff, six stones) and floats in place while it powers up (let go too early and it's cancelled).
-- Then you **snap**: the screen flashes and **every other bopple on the map turns to dust**. Your teammates are spared.
+- Then you **snap**: the screen flashes and **every other bopple on the map turns to dust**. Your teammates are spared, and so is anyone who is a **Rock** (or Invincible) at that moment.
 - On the end-of-round screen, bopples that were snapped are shown **half turned to dust**.
 
 ## Invincible ⭐
-Press it and for **3 seconds** you **can't be killed**, and **anyone you run into dies**. **Big stars in your colour** spin around you. (Falling off the map still counts.) Cooldown: 12 seconds.
+Press it and for **4 seconds** **nothing can kill you** (not even black holes, crushing or the Gauntlet) **except falling in the water or off the map**, and **anyone you run into dies**. **Big stars in your colour** spin around you. Cooldown: 12 seconds.
 
 ## Flame 🔥
-Press it and for **3 seconds** your slime trail **leaves fire** wherever you move along the ground. Each fire burns for **3 seconds**, and **anyone else who touches it dies**. Cooldown: 12 seconds.
+Press it and for **4 seconds** your slime trail **leaves fire** wherever you move along the ground. Each fire burns for **3 seconds**, and **anyone else who touches it dies**. Cooldown: 12 seconds.
 
 ## Speed Up ⏩ and Slow Down ⏪
 Two more guns that work like the Gravity Gun: you turn into a gun, aim, and let go to fire a beam (green for Speed Up, orange for Slow Down).

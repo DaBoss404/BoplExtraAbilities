@@ -107,11 +107,18 @@ namespace BoplExtraAbilities
         private static readonly Fix BeamWidth = (Fix)0.3f;
 
         /// <summary>
+        /// Extra width for catching the shooter on a beam that bounced off the water. Water is
+        /// flat, so a bounced beam only comes back near you if you aimed nearly straight down;
+        /// this makes "shoot the water below you to hit yourself" easy instead of pixel-perfect.
+        /// </summary>
+        private static readonly Fix ShooterCatchWidth = (Fix)2.5f;
+
+        /// <summary>
         /// The first bopple (any player, in any form) whose body the straight beam from
         /// <paramref name="pos"/> touches within <paramref name="length"/>. Skips <paramref name="skipId"/>.
         /// Uses only the game's own fixed-point positions, so it's the same for everyone online.
         /// </summary>
-        private static int ClosestPlayerOnBeam(Vec2 pos, Vec2 dir, Fix length, int skipId, out Fix along, out PlayerPhysics physics)
+        private static int ClosestPlayerOnBeam(Vec2 pos, Vec2 dir, Fix length, int skipId, int wideId, out Fix along, out PlayerPhysics physics)
         {
             along = length;
             physics = null;
@@ -126,7 +133,7 @@ namespace BoplExtraAbilities
                     Vec2 toCentre = col.body.position - pos;
                     Fix t = Vec2.Dot(toCentre, dir);
                     if (t < Fix.Zero || t > along) continue;
-                    Fix r = PlayerEffects.Radius(col) + BeamWidth;
+                    Fix r = PlayerEffects.Radius(col) + (p.Id == wideId ? ShooterCatchWidth : BeamWidth);
                     Fix sideways = Vec2.SqrMagnitude(toCentre) - t * t;
                     if (sideways > r * r) continue;
                     along = t;
@@ -177,7 +184,7 @@ namespace BoplExtraAbilities
                     Fix w = (Constants.WATER_HEIGHT - pos.y) / dir.y;
                     if (w < stretch) stretch = w > Fix.Zero ? w : Fix.Zero;
                 }
-                int touched = ClosestPlayerOnBeam(pos, dir, stretch, bounces == 0 ? shooterId : -1, out Fix along, out PlayerPhysics touchedPhysics);
+                int touched = ClosestPlayerOnBeam(pos, dir, stretch, bounces == 0 ? shooterId : -1, bounces > 0 ? shooterId : -1, out Fix along, out PlayerPhysics touchedPhysics);
                 if (touched >= 0)
                 {
                     points.Add(pos + dir * along);
@@ -188,8 +195,7 @@ namespace BoplExtraAbilities
                 // Does the beam reach the water before (or instead of) hitting something?
                 bool canBounce = bounces < MaxWaterBounces
                                  && Constants.leveltype != LevelType.space
-                                 && dir.y < Fix.Zero
-                                 && Vec2.Dot(dir, Vec2.down) < (Fix)0.997f; // straight down just stops
+                                 && dir.y < Fix.Zero; // straight down bounces straight back up
                 if (end.y < Constants.WATER_HEIGHT && dir.y < Fix.Zero)
                 {
                     Fix toWater = (Constants.WATER_HEIGHT - pos.y) / dir.y;

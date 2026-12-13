@@ -32,7 +32,7 @@ namespace BoplExtraAbilities
 
         internal static void ClearDusted() => dusted.Clear();
 
-        /// <summary>The snap: everyone not on the caster's team dies.</summary>
+        /// <summary>The snap: everyone not on the caster's team dies (except rocks and Invincible bopples).</summary>
         internal static void Snap(int casterId, Vec2 where)
         {
             PlayerHandler handler = PlayerHandler.Get();
@@ -60,6 +60,8 @@ namespace BoplExtraAbilities
             {
                 PlayerCollision col = sc.GetActivePlayerCollision();
                 if (col == null || col.IsDestroyed) continue;
+                // Someone who is a rock right now is too tough to be snapped.
+                if (col.GetComponent<BounceBall>() != null || col.GetComponentInParent<BounceBall>() != null) continue;
                 SpriteRenderer look = col.GetComponent<SpriteRenderer>();
                 Vector3 pos = col.transform.position;
                 if (col.killPlayer(casterId, spawnEffect: false, ignoreInvulnerability: true, CauseOfDeath.Other))

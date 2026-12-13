@@ -7,9 +7,9 @@ namespace BoplExtraAbilities
 {
     /// <summary>
     /// Two press-and-go abilities (built like the game's Teleport):
-    /// - Invincible: for 3 seconds you can't be killed, and anyone you run into dies.
+    /// - Invincible: for 4 seconds nothing can kill you except falling in the water (or off the map), and anyone you run into dies.
     ///   Stars in your colour spin around you.
-    /// - Flame: for 3 seconds your slime trail leaves fire. Each fire burns for 3 seconds,
+    /// - Flame: for 4 seconds your slime trail leaves fire. Each fire burns for 3 seconds,
     ///   and anyone else who touches it dies.
     /// And the effects of the Speed Up and Slow Down guns (see GravityGun.cs): whoever is hit
     /// gets faster for 6 seconds or slower for 5 seconds.
@@ -21,8 +21,8 @@ namespace BoplExtraAbilities
     {
         public enum Kind { Invincible, Flame, SpeedUp, SlowDown }
 
-        public static readonly Fix InvincibleSeconds = (Fix)3L;
-        public static readonly Fix FlameSeconds = (Fix)3L;
+        public static readonly Fix InvincibleSeconds = (Fix)4L;
+        public static readonly Fix FlameSeconds = (Fix)4L;
         public static readonly Fix FireSeconds = (Fix)3L;
         public static readonly Fix SpeedUpSeconds = (Fix)6L;
         public static readonly Fix SlowDownSeconds = (Fix)5L;
@@ -268,8 +268,44 @@ namespace BoplExtraAbilities
         [HarmonyPostfix]
         private static void Postfix(PlayerCollision __instance, ref bool __result)
         {
-            if (__result || __instance.playerIdHolder == null) return;
+            if (__result || __instance.playerIdHolder == null || InvincibleGuard.FallingOut > 0) return;
             if (PlayerEffects.IsInvincible(__instance.playerIdHolder.GetPlayerId())) __result = true;
+        }
+    }
+
+    /// <summary>
+    /// Invincible also blocks the kills that normally ignore protection (black holes, being
+    /// crushed, the Gauntlet...). The only exception is falling in the water or off the map,
+    /// which the game handles in DestroyIfOutsideSceneBounds.selfDestruct.
+    /// </summary>
+    internal static class InvincibleGuard
+    {
+        /// <summary>More than 0 while the game is killing someone for leaving the map.</summary>
+        internal static int FallingOut;
+    }
+
+    [HarmonyPatch(typeof(DestroyIfOutsideSceneBounds), nameof(DestroyIfOutsideSceneBounds.selfDestruct))]
+    internal static class DestroyIfOutsideSceneBounds_selfDestruct_Patch
+    {
+        [HarmonyPrefix]
+        private static void Prefix() => InvincibleGuard.FallingOut++;
+
+        [HarmonyFinalizer]
+        private static System.Exception Finalizer(System.Exception __exception)
+        {
+            InvincibleGuard.FallingOut--;
+            return __exception;
+        }
+    }
+
+    [HarmonyPatch(typeof(PlayerCollision), nameof(PlayerCollision.killPlayer))]
+    internal static class PlayerCollision_killPlayer_InvinciblePatch
+    {
+        [HarmonyPrefix]
+        private static void Prefix(PlayerCollision __instance, ref bool ignoreInvulnerability)
+        {
+            if (!ignoreInvulnerability || InvincibleGuard.FallingOut > 0 || __instance.playerIdHolder == null) return;
+            if (PlayerEffects.IsInvincible(__instance.playerIdHolder.GetPlayerId())) ignoreInvulnerability = false;
         }
     }
 
