@@ -13,20 +13,20 @@ namespace BoplExtraAbilities
     ///   different object while using many abilities (rock, roll, drill...). Keying by player id
     ///   means the effect follows them through all of those.
     /// - The end time is measured on the game's synced simulation clock, so it lasts exactly
-    ///   5 seconds and ends on the same frame for every player online.
+    ///   3 seconds and ends on the same frame for every player online.
     /// - Nothing about the player is changed permanently: we only flip the direction gravity is
     ///   applied while the effect is active. When it ends (or the player dies, or a new round
     ///   starts) gravity is simply applied normally again.
     /// </summary>
     public static class GravityReversal
     {
-        public static readonly Fix DurationSeconds = (Fix)5L;
+        public static readonly Fix DurationSeconds = (Fix)3L;
 
         private static readonly Dictionary<int, Fix> endTimeByPlayer = new Dictionary<int, Fix>();
 
         public static Fix Now => Updater.SimTimeSinceLevelLoaded;
 
-        /// <summary>Reverse this player's gravity for 5 seconds. Being hit again restarts the 5 seconds.</summary>
+        /// <summary>Reverse this player's gravity for 3 seconds.</summary>
         public static void Apply(int playerId)
         {
             endTimeByPlayer[playerId] = Now + DurationSeconds;

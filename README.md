@@ -16,10 +16,10 @@ It goes off when it **hits something** or after **2.5 seconds**, and opens a **b
 ## Gravity Gun 🔫
 Press the ability button and you turn into a ray gun, just like the game's other guns. Aim, then let go of the button to fire a purple beam.
 
-- If the beam hits another player, their **gravity flips upside down for exactly 5 seconds**. They fall *up*, and can stick to and walk on ceilings.
+- If the beam hits another player, their **gravity flips upside down for exactly 3 seconds**. They fall *up*, and can stick to and walk on ceilings.
 - A spinning purple ring with an up-arrow shows who is affected. It blinks during the last 2 seconds.
-- After 5 seconds their gravity goes back to normal by itself. It also resets if they die or a new round starts.
-- Getting hit again restarts the 5 seconds (it doesn't stack).
+- After 3 seconds their gravity goes back to normal by itself. It also resets if they die or a new round starts.
+- **Save your teammate:** shoot someone who is already flying up and their gravity flips **back to normal** straight away.
 - Like the game's own beam, it **bounces off the water** once (not on space levels). Use it for trick shots, and the bounced beam can hit **you** too.
 - It also works on **projectiles**: shoot a rocket and it turns around; shoot a grenade, arrow or other thrown thing and its gravity flips, so it **falls up**.
 - Walls block the beam. Cooldown: 6 seconds.
@@ -27,16 +27,16 @@ Press the ability button and you turn into a ray gun, just like the game's other
 ## Gauntlet 🧤
 A golden gauntlet with six coloured gems.
 
-- It has a long charge-up: **30 seconds** from the start of the round.
+- It has a long charge-up: **15 seconds** from the start of the round, and the hold-to-snap charge is only about **1.5 seconds**.
 - Use it like Time Stop: hold the button. Your bopple squishes and **morphs into a gauntlet in your own colour** (golden cuff, six stones) and floats in place while it powers up (let go too early and it's cancelled).
 - Then you **snap**: the screen flashes and **every other bopple on the map turns to dust**. Your teammates are spared.
 - On the end-of-round screen, bopples that were snapped are shown **half turned to dust**.
 
 ## Invincible ⭐
-Press it and for **5 seconds** you **can't be killed**, and **anyone you run into dies**. **Stars in your colour** spin around you. (Falling off the map still counts.) Cooldown: 12 seconds.
+Press it and for **3 seconds** you **can't be killed**, and **anyone you run into dies**. **Big stars in your colour** spin around you. (Falling off the map still counts.) Cooldown: 12 seconds.
 
 ## Flame 🔥
-Press it and for **5 seconds** your slime trail **leaves fire** wherever you move along the ground. Each fire burns for **3 seconds**, and **anyone else who touches it dies**. Cooldown: 12 seconds.
+Press it and for **3 seconds** your slime trail **leaves fire** wherever you move along the ground. Each fire burns for **3 seconds**, and **anyone else who touches it dies**. Cooldown: 12 seconds.
 
 ## Speed Up ⏩ and Slow Down ⏪
 Two more guns that work like the Gravity Gun: you turn into a gun, aim, and let go to fire a beam (green for Speed Up, orange for Slow Down).
@@ -107,7 +107,8 @@ All the settings are near the top of these files in `src\`:
 | Beam range | `GravityGun.cs` | `Range` |
 | Water bounces | `GravityGun.cs` | `MaxWaterBounces` |
 | Icon size | `IconPainter.cs` | `IconFill` |
-| Gauntlet charge time | `AbilityRegistry.cs` | `GauntletCooldown` |
+| Gauntlet cooldown | `AbilityRegistry.cs` | `GauntletCooldown` |
+| Gauntlet hold-to-snap time | `AbilityRegistry.cs` | `GauntletChargeSeconds` |
 | Invincible, Flame, Speed Up, Slow Down timings and strength | `StatusAbilities.cs` | top of `PlayerEffects` |
 | Team circle size behind icons | `IconBackground.cs` | `CircleSize` |
 | Cooldowns | `AbilityRegistry.cs` | the `...Cooldown` settings |
@@ -123,7 +124,7 @@ Rebuild after changing anything. If you play online, everyone needs the rebuilt 
 - `StatusAbilities.cs` runs Invincible, Flame, and the Speed Up / Slow Down effects.
 - `ColorPicker.cs` is the colour picker, and `BoppleColors.cs` applies the colours and shares them with your friends through the Steam lobby. They only change how things look, never the game itself.
 - `IconBackground.cs` draws the round team-colour circle behind the mod's icons.
-- `GravityReversal.cs` flips the direction gravity is applied for affected players, timed on the game's synced clock, so it lasts exactly 5 seconds for everyone.
+- `GravityReversal.cs` flips the direction gravity is applied for affected players, timed on the game's synced clock, so it lasts exactly 3 seconds for everyone.
 - Everything that affects gameplay runs inside the game's synchronized update and uses its fixed-point numbers, so online games stay in sync. Visual effects run separately and can't cause desyncs.
 
 This repository contains no files from the game itself. It only refers to them when building.

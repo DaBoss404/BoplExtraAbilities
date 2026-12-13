@@ -8,7 +8,7 @@ namespace BoplExtraAbilities
 
     /// <summary>
     /// The Gravity Gun. Pressing the ability button instantly fires a beam in the aim direction.
-    /// The first player it reaches has their gravity reversed for 5 seconds.
+    /// The first player it reaches has their gravity reversed for 3 seconds (or back to normal, if it was already reversed).
     /// The same beam (in other colours) is used by the Speed Up and Slow Down guns.
     ///
     /// The hit check uses the game's own deterministic raycast (DetPhysics), against walls and
@@ -76,9 +76,17 @@ namespace BoplExtraAbilities
                 switch (kind)
                 {
                     case BeamKind.Gravity:
-                        GravityReversal.Apply(victimId);
-                        // If they were standing on something, pop them off it so they start falling upward.
-                        if (victimPhysics != null && victimPhysics.IsGrounded()) victimPhysics.UnGround(true, false);
+                        if (GravityReversal.IsReversed(victimId))
+                        {
+                            // Already upside down: this flips them back to normal (save your teammate!).
+                            GravityReversal.Clear(victimId);
+                        }
+                        else
+                        {
+                            GravityReversal.Apply(victimId);
+                            // If they were standing on something, pop them off it so they start falling upward.
+                            if (victimPhysics != null && victimPhysics.IsGrounded()) victimPhysics.UnGround(true, false);
+                        }
                         break;
                     case BeamKind.SpeedUp:
                         PlayerEffects.ChangeSpeed(victimId, faster: true);
@@ -93,6 +101,40 @@ namespace BoplExtraAbilities
             AudioManager.Get()?.Play("fireRaygun");
             if (hitProjectile) AudioManager.Get()?.Play("swap");
             GravityBeamVisual.Spawn(points, victimId >= 0 || hitProjectile, BeamColour(kind));
+        }
+
+        /// <summary>Extra width of the beam when checking whether it touches a bopple.</summary>
+        private static readonly Fix BeamWidth = (Fix)0.3f;
+
+        /// <summary>
+        /// The first bopple (any player, in any form) whose body the straight beam from
+        /// <paramref name="pos"/> touches within <paramref name="length"/>. Skips <paramref name="skipId"/>.
+        /// Uses only the game's own fixed-point positions, so it's the same for everyone online.
+        /// </summary>
+        private static int ClosestPlayerOnBeam(Vec2 pos, Vec2 dir, Fix length, int skipId, out Fix along, out PlayerPhysics physics)
+        {
+            along = length;
+            physics = null;
+            int best = -1;
+            PlayerHandler handler = PlayerHandler.Get();
+            if (handler == null) return -1;
+            foreach (Player p in handler.PlayerList())
+            {
+                if (p == null || !p.IsAlive || p.Id == skipId) continue;
+                foreach (PlayerCollision col in SlimeRegistry.ActiveCollisions(p.Id))
+                {
+                    Vec2 toCentre = col.body.position - pos;
+                    Fix t = Vec2.Dot(toCentre, dir);
+                    if (t < Fix.Zero || t > along) continue;
+                    Fix r = PlayerEffects.Radius(col) + BeamWidth;
+                    Fix sideways = Vec2.SqrMagnitude(toCentre) - t * t;
+                    if (sideways > r * r) continue;
+                    along = t;
+                    best = p.Id;
+                    physics = col.physics;
+                }
+            }
+            return best;
         }
 
         public static Color BeamColour(BeamKind kind)
@@ -125,6 +167,23 @@ namespace BoplExtraAbilities
                 RaycastInformation hit = DetPhysics.Get().RaycastToClosest(pos, dir, remaining, mask);
                 bool hitSomething = hit.HitSomething() && hit.nearDist <= remaining;
                 Vec2 end = hitSomething ? hit.nearPos : pos + dir * remaining;
+
+                // Check this stretch of the beam against every bopple's actual position. (The
+                // game's collision check alone sometimes misses a bopple in gun form, e.g. the
+                // shooter when the beam bounces back at them.)
+                Fix stretch = hitSomething ? hit.nearDist : remaining;
+                if (end.y < Constants.WATER_HEIGHT && dir.y < Fix.Zero)
+                {
+                    Fix w = (Constants.WATER_HEIGHT - pos.y) / dir.y;
+                    if (w < stretch) stretch = w > Fix.Zero ? w : Fix.Zero;
+                }
+                int touched = ClosestPlayerOnBeam(pos, dir, stretch, bounces == 0 ? shooterId : -1, out Fix along, out PlayerPhysics touchedPhysics);
+                if (touched >= 0)
+                {
+                    points.Add(pos + dir * along);
+                    victimPhysics = touchedPhysics;
+                    return touched;
+                }
 
                 // Does the beam reach the water before (or instead of) hitting something?
                 bool canBounce = bounces < MaxWaterBounces

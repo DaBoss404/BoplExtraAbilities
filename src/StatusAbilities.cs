@@ -7,9 +7,9 @@ namespace BoplExtraAbilities
 {
     /// <summary>
     /// Two press-and-go abilities (built like the game's Teleport):
-    /// - Invincible: for 5 seconds you can't be killed, and anyone you run into dies.
+    /// - Invincible: for 3 seconds you can't be killed, and anyone you run into dies.
     ///   Stars in your colour spin around you.
-    /// - Flame: for 5 seconds your slime trail leaves fire. Each fire burns for 3 seconds,
+    /// - Flame: for 3 seconds your slime trail leaves fire. Each fire burns for 3 seconds,
     ///   and anyone else who touches it dies.
     /// And the effects of the Speed Up and Slow Down guns (see GravityGun.cs): whoever is hit
     /// gets faster for 6 seconds or slower for 5 seconds.
@@ -21,8 +21,8 @@ namespace BoplExtraAbilities
     {
         public enum Kind { Invincible, Flame, SpeedUp, SlowDown }
 
-        public static readonly Fix InvincibleSeconds = (Fix)5L;
-        public static readonly Fix FlameSeconds = (Fix)5L;
+        public static readonly Fix InvincibleSeconds = (Fix)3L;
+        public static readonly Fix FlameSeconds = (Fix)3L;
         public static readonly Fix FireSeconds = (Fix)3L;
         public static readonly Fix SpeedUpSeconds = (Fix)6L;
         public static readonly Fix SlowDownSeconds = (Fix)5L;
@@ -174,7 +174,7 @@ namespace BoplExtraAbilities
             }
         }
 
-        private static Fix Radius(PlayerCollision col)
+        internal static Fix Radius(PlayerCollision col)
         {
             Fix r = col.physics != null ? col.physics.radius : Fix.One;
             return r > Fix.Zero ? r : Fix.One;
@@ -362,7 +362,7 @@ namespace BoplExtraAbilities
 
         public static void Show(int playerId, Fix duration)
         {
-            if (star == null) star = IconPainter.PaintStar(0.7f);
+            if (star == null) star = IconPainter.PaintStar(1.3f);
             var go = new GameObject("InvincibleStars_" + playerId);
             var v = go.AddComponent<StarsVisual>();
             v.playerId = playerId;
@@ -400,7 +400,7 @@ namespace BoplExtraAbilities
             for (int i = 0; i < Count; i++)
             {
                 float a = age * 3f + i * Mathf.PI * 2f / Count;
-                float r = 1.6f * scale;
+                float r = 2.1f * scale;
                 stars[i].transform.localPosition = new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r * 0.85f, 0f);
                 stars[i].transform.localRotation = Quaternion.Euler(0f, 0f, age * 200f + i * 30f);
                 float pulse = 0.85f + 0.2f * Mathf.Sin(age * 9f + i);

@@ -29,7 +29,10 @@ namespace BoplExtraAbilities
         public static readonly Fix BlackHoleBombCooldown = (Fix)8L;
         public static readonly Fix GravityGunCooldown = (Fix)6L;
         /// <summary>The Gauntlet's long charge-up.</summary>
-        public static readonly Fix GauntletCooldown = (Fix)30L;
+        public static readonly Fix GauntletCooldown = (Fix)15L;
+
+        /// <summary>How long you hold the gauntlet before it snaps (Time Stop's own is longer).</summary>
+        public static readonly Fix GauntletChargeSeconds = (Fix)1.5f;
         public static readonly Fix InvincibleCooldown = (Fix)12L;
         public static readonly Fix FlameCooldown = (Fix)12L;
         public static readonly Fix SpeedUpCooldown = (Fix)8L;
@@ -297,6 +300,7 @@ namespace BoplExtraAbilities
             spell.spell = snapPrefab;
             spell.onlyCastableOnce = false;
             spell.soundEffectOnCast = "lightning";
+            if (spell.castTime > GauntletChargeSeconds) spell.castTime = GauntletChargeSeconds;
 
             Sprite main = MainSprite(gauntlet);
             GauntletVisual.OpenHand = IconPainter.PaintGauntlet(main, snapped: false, layer: 1);
