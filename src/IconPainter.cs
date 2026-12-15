@@ -330,106 +330,81 @@ namespace BoplExtraAbilities
             return Mathf.Min(a, b) - h * h * k * 0.25f;
         }
 
-        // A green bopple screaming: tall round head on a puddle of slime, eyes squeezed shut on
-        // top, and a big open mouth.
-        private static readonly Color BoppleGreen = new Color(0.38f, 0.93f, 0.47f);
-        private static readonly Color BoppleGreenLight = new Color(0.62f, 1.00f, 0.68f);
-        private static readonly Color BoppleGreenDark = new Color(0.24f, 0.74f, 0.34f);
-        private static readonly Color BoppleLine = new Color(0.06f, 0.30f, 0.12f);
-
-        private static float BoppleBody(float x, float y)
+        /// <summary>The ash pile's outline: a lumpy mound with a flat bottom.</summary>
+        private static float AshPile(float x, float y)
         {
-            float head = Ellipse(x, y, 0f, 0.10f, 0.60f, 0.70f);
-            float wavy = y + 0.035f * Mathf.Sin(x * 13f + 0.6f);
-            float puddle = Ellipse(x, wavy, 0f, -0.60f, 0.84f, 0.15f);
-            return SmoothMin(head, puddle, 0.30f);
+            float d = Ellipse(x, y, 0f, -0.55f, 0.80f, 0.40f);
+            d = SmoothMin(d, Circle(x, y, -0.38f, -0.30f, 0.24f), 0.12f);
+            d = SmoothMin(d, Circle(x, y, -0.08f, -0.16f, 0.30f), 0.12f);
+            d = SmoothMin(d, Circle(x, y, 0.28f, -0.26f, 0.26f), 0.12f);
+            d = SmoothMin(d, Circle(x, y, 0.50f, -0.42f, 0.20f), 0.12f);
+            d = SmoothMin(d, Circle(x, y, -0.60f, -0.48f, 0.18f), 0.12f);
+            return Mathf.Max(d, -0.62f - y);
         }
 
-        private static float BoppleEye(float x, float y) => RoundBox(x, y, 0f, 0.66f, 0.26f, 0.13f, 0.12f);
-
-        /// <summary>The bopple's whole outline, eyes included.</summary>
-        private static float BoppleSolid(float x, float y) => Mathf.Min(BoppleBody(x, y), BoppleEye(x, y) + 0.04f);
-
-        /// <summary>Turns (x, y) around (cx, cy) by angle a (radians).</summary>
-        private static void Rotate(ref float x, ref float y, float cx, float cy, float a)
-        {
-            float dx = x - cx, dy = y - cy, ca = Mathf.Cos(a), sa = Mathf.Sin(a);
-            x = cx + dx * ca + dy * sa;
-            y = cy - dx * sa + dy * ca;
-        }
-
-        private static Color Bopple(float x, float y)
-        {
-            Color c = Clear;
-            float body = BoppleBody(x, y);
-            float inside = Cover(body);
-            c = Over(c, BoppleLine, Cover(BoppleSolid(x, y) - 0.055f));
-            c = Over(c, BoppleGreen, inside);
-            c = Over(c, BoppleGreenDark, Cover(Ellipse(x, y, 0f, -0.66f, 0.95f, 0.15f)) * 0.7f * inside);  // shade on the puddle
-            c = Over(c, BoppleGreenLight, Cover(Ellipse(x, y, -0.30f, 0.36f, 0.10f, 0.07f)) * 0.7f * inside); // shine
-
-            // The line around the face.
-            if (y < 0.45f) c = Over(c, BoppleLine, Cover(Mathf.Abs(Ellipse(x, y, 0.02f, 0.12f, 0.46f, 0.50f)) - 0.012f) * 0.55f);
-
-            // Eyes squeezed shut: a white lump with a dark arc.
-            float eye = BoppleEye(x, y);
-            c = Over(c, BoppleLine, Cover(eye - 0.045f));
-            c = Over(c, Color.white, Cover(eye));
-            c = Over(c, BoppleLine, Cover(Mathf.Max(Mathf.Abs(Circle(x, y, 0f, 0.58f, 0.13f)) - 0.03f, 0.6f - y)));
-
-            // The big screaming mouth, tilted a little, with a tongue.
-            float mx = x, my = y;
-            Rotate(ref mx, ref my, 0.03f, 0.02f, -0.22f);
-            float mouth = Ellipse(mx, my, 0.03f, 0.02f, 0.34f, 0.21f);
-            c = Over(c, BoppleLine, Cover(mouth - 0.04f));
-            c = Over(c, new Color(0.45f, 0.22f, 0.22f), Cover(mouth));
-            c = Over(c, new Color(0.86f, 0.42f, 0.45f), Cover(Mathf.Max(mouth, Ellipse(mx, my, 0.05f, -0.13f, 0.20f, 0.09f))));
-            return c;
-        }
-
-        /// <summary>The Incinerate icon: a screaming bopple whose left half is crumbling into ash and embers.</summary>
+        /// <summary>The Incinerate icon: a smouldering pile of ash, with smoke and sparks rising.</summary>
         private static Color IncinerateIcon(float x, float y)
         {
-            Color ash = new Color(0.30f, 0.27f, 0.27f);
+            Color ashLight = new Color(0.62f, 0.59f, 0.57f);
+            Color ashDark = new Color(0.22f, 0.20f, 0.20f);
             Color ember = new Color(1.00f, 0.55f, 0.12f);
-
-            // The ragged line where the bopple is burning away.
-            float Cut(float yy) => -0.12f + 0.07f * Mathf.Sin(yy * 9f + 0.5f) + 0.035f * Mathf.Sin(yy * 23f);
-
+            Color emberLight = new Color(1.00f, 0.85f, 0.35f);
             Color c = Clear;
 
-            // Ash grains blowing up and to the left from the missing half.
-            const float g = 0.09f;
+            // Two wisps of smoke.
+            if (y > -0.1f && y < 0.85f)
+            {
+                for (int k = 0; k < 2; k++)
+                {
+                    float sx = (k == 0 ? -0.15f : 0.18f) + 0.10f * Mathf.Sin(y * 6f + k * 1.7f);
+                    float w = 0.05f * (1f - (y + 0.1f) / 0.95f) + 0.012f;
+                    c = Over(c, new Color(0.75f, 0.73f, 0.75f), Cover(Mathf.Abs(x - sx) - w) * 0.55f);
+                }
+            }
+
+            // Sparks and flakes floating above.
+            const float g = 0.11f;
             int gx = Mathf.FloorToInt(x / g), gy = Mathf.FloorToInt(y / g);
             for (int ox = -1; ox <= 1; ox++)
                 for (int oy = -1; oy <= 1; oy++)
                 {
                     int cx = gx + ox, cy = gy + oy;
-                    float px = (cx + 0.5f) * g + (Hash(cx, cy, 1) - 0.5f) * g * 0.6f;
-                    float py = (cy + 0.5f) * g + (Hash(cx, cy, 2) - 0.5f) * g * 0.6f;
-                    float past = Cut(py) - px;
-                    if (past <= 0f) continue;
-                    // Where the grain came from on the bopple before it drifted.
-                    float drift = past * 0.4f;
-                    if (BoppleSolid(px + drift, py - drift * 0.7f) > 0f) continue;
-                    if (Hash(cx, cy, 3) > 0.85f - past * 0.75f) continue;
-                    float r = g * (0.27f + 0.2f * Hash(cx, cy, 4)) * Mathf.Clamp01(1.2f - past);
-                    bool isEmber = Hash(cx, cy, 5) < 0.3f;
-                    c = Over(c, isEmber ? ember : ash, Cover(Circle(x, y, px, py, r)));
+                    float px = (cx + 0.5f) * g + (Hash(cx, cy, 1) - 0.5f) * g * 0.7f;
+                    float py = (cy + 0.5f) * g + (Hash(cx, cy, 2) - 0.5f) * g * 0.7f;
+                    if (py < -0.05f || py > 0.9f || Mathf.Abs(px) > 0.75f || Hash(cx, cy, 3) > 0.35f) continue;
+                    float r = g * (0.12f + 0.12f * Hash(cx, cy, 4));
+                    c = Over(c, Hash(cx, cy, 5) < 0.45f ? ember : ashLight, Cover(Circle(x, y, px, py, r)));
                 }
 
-            // The half that's still there, charred towards the edge.
-            float cut = Cut(y);
-            float keep = Cover(cut - x);
-            Color b = Bopple(x, y);
-            if (b.a > 0f && keep > 0f)
+            // The pile, lighter towards the top, with glowing embers and dark bits in it.
+            float pile = AshPile(x, y);
+            c = Over(c, new Color(0.12f, 0.10f, 0.11f), Cover(pile - 0.05f));
+            if (pile < 0.01f)
             {
-                float burnt = Mathf.Clamp01(1f - (x - cut) / 0.2f);
-                b = Over(b, ash, burnt * burnt * 0.8f * b.a * (BoppleBody(x, y) < 0f ? 1f : 0.3f));
-                c = Over(c, new Color(b.r, b.g, b.b, 1f), b.a * keep);
+                c = Over(c, Color.Lerp(ashDark, ashLight, Mathf.Clamp01((y + 0.62f) / 0.75f)), Cover(pile));
+                const float g2 = 0.085f;
+                gx = Mathf.FloorToInt(x / g2);
+                gy = Mathf.FloorToInt(y / g2);
+                for (int ox = -1; ox <= 1; ox++)
+                    for (int oy = -1; oy <= 1; oy++)
+                    {
+                        int cx = gx + ox, cy = gy + oy;
+                        float px = (cx + 0.5f) * g2 + (Hash(cx, cy, 7) - 0.5f) * g2 * 0.7f;
+                        float py = (cy + 0.5f) * g2 + (Hash(cx, cy, 8) - 0.5f) * g2 * 0.7f;
+                        if (AshPile(px, py) > -0.05f) continue;
+                        float h = Hash(cx, cy, 9);
+                        if (h < 0.22f)
+                        {
+                            float r = g2 * (0.18f + 0.15f * Hash(cx, cy, 10));
+                            c = Over(c, ember, Cover(Circle(x, y, px, py, r + 0.02f)) * 0.6f);
+                            c = Over(c, emberLight, Cover(Circle(x, y, px, py, r * 0.6f)));
+                        }
+                        else if (h < 0.5f)
+                        {
+                            c = Over(c, ashDark, Cover(Circle(x, y, px, py, g2 * 0.14f)) * 0.8f);
+                        }
+                    }
             }
-            // A glowing line right at the burning edge.
-            if (BoppleSolid(x, y) < 0f) c = Over(c, ember, Cover(Mathf.Abs(x - cut) - 0.03f));
             return c;
         }
 
