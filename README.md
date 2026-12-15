@@ -26,17 +26,17 @@ Press the ability button and you turn into a ray gun, just like the game's other
 - Walls block the beam. Cooldown: 6 seconds.
 
 ## Incinerate 🕳️
-Turn on the spot, clap, and wipe out the map.
+Charge up, clap, and wipe out the map.
 
 - It has a long charge-up: **22 seconds** from the start of the round.
-- Use it like Time Stop, with its **purple and orange glow**: hold the button for **5 seconds** (let go too early and it's cancelled). Instead of floating still, **you turn around on the spot**: facing the camera, side-on, facing away, the other side, and back, faster and faster.
+- Use it like Time Stop, with its **purple and orange glow**: hold the button for **5 seconds** (let go too early and it's cancelled). You float in place while it charges.
 - When it's ready, you **clap**, just like when you put down a Black Hole. Then **every other bopple on the map crumbles away** into ash and embers. Your teammates are spared, and so is anyone who is a **Rock** (or Invincible) at that moment.
 - On the end-of-round screen, bopples that were incinerated are shown **half crumbled away**.
 
 ## Invincible ⭐
 Press it and for **4 seconds** **nothing can kill you** (not even black holes, crushing or Incinerate) **except falling in the water or off the map**, and **anyone you run into dies**. **Big stars in your colour** spin around you. Cooldown: 12 seconds.
 
-If **two Invincible bopples bump into each other**, they **bounce apart** (gently) and a small **white hole** appears where they met for 2.5 seconds, pushing everything away.
+If **two Invincible bopples bump into each other**, they **bounce apart** and a small **white hole** appears where they met for 2.5 seconds, pushing everything away.
 
 ## Flame 🔥
 Press it and you **jump up** and do a casting animation (like Time Stop, but without its dark and orange glow). After a second, **all the slime trail you've left this round bursts into big flames** for **1 second**, and **anyone touching it dies** (not you or your teammates).
@@ -130,7 +130,7 @@ Rebuild after changing anything. If you play online, everyone needs the rebuilt 
 - `AbilityRegistry.cs` copies the game's own Grenade ability for the bomb, and copies one of the game's aimable ray guns for the Gravity Gun. Incinerate and the Flame are copies of the game's Time Stop ability that cast the wipe-out or the trail burst instead. Invincible is a copy of Teleport that starts an effect instead; Speed Up and Slow Down are copies of an aimable ray gun, like the Gravity Gun. It then adds all seven to the end of the game's ability list. Online matches send abilities by name, so as long as everyone has the mod, everyone gets the same list.
 - `BlackHoleBomb.cs` replaces the grenade's explosion with the game's real black hole, then shrinks and removes it after a few seconds.
 - `GravityGun.cs` uses the game's own collision check to see what the beam hits.
-- `Incinerate.cs` does the wipe-out and draws the turning bopple and the ash.
+- `Incinerate.cs` does the wipe-out and draws the ash.
 - `HoleRegistry.cs` keeps a list of the black and white holes so the Gravity Gun can flip them.
 - `StatusAbilities.cs` runs Invincible and the Speed Up / Slow Down effects.
 - `FlameBurst.cs` keeps track of everyone's slime trail (in the synced simulation, so it's the same for everyone online) and sets it alight.

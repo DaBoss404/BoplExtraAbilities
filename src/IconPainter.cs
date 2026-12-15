@@ -306,46 +306,68 @@ namespace BoplExtraAbilities
             return Mathf.Sqrt(ex * ex + ey * ey);
         }
 
-        /// <summary>Signed distance to an open hand, fingers up, palm facing you (about -0.7..0.7 wide, -1..0.9 tall).</summary>
-        private static float HandDistance(float x, float y)
+        /// <summary>A repeatable pseudo-random number 0..1 for a grid cell.</summary>
+        private static float Hash(int x, int y, int salt)
         {
-            float d = RoundBox(x, y, -0.02f, -0.22f, 0.40f, 0.36f, 0.18f);              // palm
-            d = Mathf.Min(d, RoundBox(x, y, -0.02f, -0.72f, 0.26f, 0.22f, 0.08f));      // wrist
-            d = Mathf.Min(d, Segment(x, y, -0.30f, 0.00f, -0.33f, 0.58f) - 0.095f);    // little finger
-            d = Mathf.Min(d, Segment(x, y, -0.10f, 0.05f, -0.10f, 0.80f) - 0.10f);     // ring finger
-            d = Mathf.Min(d, Segment(x, y, 0.10f, 0.05f, 0.11f, 0.86f) - 0.10f);       // middle finger
-            d = Mathf.Min(d, Segment(x, y, 0.29f, 0.00f, 0.32f, 0.70f) - 0.095f);      // pointer
-            d = Mathf.Min(d, Segment(x, y, 0.34f, -0.36f, 0.66f, 0.02f) - 0.11f);      // thumb
-            return d;
+            unchecked
+            {
+                uint h = (uint)(x * 374761393 + y * 668265263 + salt * 1442695041);
+                h = (h ^ (h >> 13)) * 1274126177u;
+                return (h ^ (h >> 16)) / 4294967295f;
+            }
         }
 
-        private static Color BlackHoleDisc(float x, float y, float size)
-        {
-            float r = Mathf.Sqrt(x * x + y * y) / size;
-            Color c = Clear;
-            // Soft purple glow, then an orange ring, then the black centre.
-            c = Over(c, Purple, Mathf.Clamp01(1f - (r - 0.55f) / 0.42f) * 0.75f * (r > 0.5f ? 1f : 0f));
-            c = Over(c, Orange, Cover((Mathf.Abs(r - 0.58f) - 0.07f) * size));
-            c = Over(c, OrangeLight, Cover((Mathf.Abs(r - 0.56f) - 0.025f) * size));
-            c = Over(c, Void, Cover((r - 0.52f) * size));
-            return c;
-        }
-
-        /// <summary>The Incinerate icon: two hands clapping a black hole between them.</summary>
+        /// <summary>The Incinerate icon: a bopple whose right half is crumbling into ash and embers.</summary>
         private static Color IncinerateIcon(float x, float y)
         {
-            Color c = BlackHoleDisc(x, y - 0.02f, 0.62f);
-            Color outline = new Color(0.10f, 0.12f, 0.25f);
-            for (int side = -1; side <= 1; side += 2)
+            Color body = new Color(0.42f, 0.80f, 1.00f);
+            Color outline = new Color(0.07f, 0.10f, 0.22f);
+            Color ash = new Color(0.30f, 0.27f, 0.27f);
+            Color ember = new Color(1.00f, 0.55f, 0.12f);
+
+            // The ragged line where the bopple is burning away.
+            float Cut(float yy) => 0.02f + 0.07f * Mathf.Sin(yy * 9f + 0.5f) + 0.035f * Mathf.Sin(yy * 23f);
+            float Shape(float xx, float yy) => RoundBox(xx, yy, 0f, -0.18f, 0.70f, 0.55f, 0.52f);
+
+            Color c = Clear;
+
+            // Ash grains blowing up and to the right from the missing half.
+            const float g = 0.09f;
+            int gx = Mathf.FloorToInt(x / g), gy = Mathf.FloorToInt(y / g);
+            for (int ox = -1; ox <= 1; ox++)
+                for (int oy = -1; oy <= 1; oy++)
+                {
+                    int cx = gx + ox, cy = gy + oy;
+                    float px = (cx + 0.5f) * g + (Hash(cx, cy, 1) - 0.5f) * g * 0.6f;
+                    float py = (cy + 0.5f) * g + (Hash(cx, cy, 2) - 0.5f) * g * 0.6f;
+                    float past = px - Cut(py);
+                    if (past <= 0f) continue;
+                    // Where the grain came from on the bopple before it drifted.
+                    float drift = past * 0.55f;
+                    if (Shape(px - drift, py - drift * 0.7f) > 0f) continue;
+                    if (Hash(cx, cy, 3) > 0.85f - past * 0.75f) continue;
+                    float r = g * (0.27f + 0.2f * Hash(cx, cy, 4)) * Mathf.Clamp01(1.2f - past);
+                    bool isEmber = Hash(cx, cy, 5) < 0.3f;
+                    c = Over(c, isEmber ? ember : ash, Cover(Circle(x, y, px, py, r)));
+                }
+
+            // The half that's still there.
+            float cut = Cut(y);
+            float left = Mathf.Max(Shape(x, y), x - cut);
+            c = Over(c, outline, Cover(left - 0.06f));
+            c = Over(c, body, Cover(left));
+            if (left < 0.01f)
             {
-                // Each hand tilted in towards the hole, the right one mirrored.
-                float hx = (x - side * 0.62f) * side, hy = y + 0.05f;
-                float a = -0.4f;
-                float rx = hx * Mathf.Cos(a) - hy * Mathf.Sin(a), ry = hx * Mathf.Sin(a) + hy * Mathf.Cos(a);
-                float d = HandDistance(rx / 0.5f, ry / 0.5f) * 0.5f;
-                c = Over(c, outline, Cover(d - 0.045f));
-                c = Over(c, Color.white, Cover(d));
+                // Charred towards the edge, with a glowing line right at it.
+                float burnt = Mathf.Clamp01(1f - (cut - x) / 0.2f);
+                c = Over(c, ash, burnt * burnt * 0.85f * Cover(left));
+                c = Over(c, ember, Cover(Mathf.Max(Shape(x, y), Mathf.Abs(x - cut) - 0.03f)));
             }
+
+            // One eye left, with a shine.
+            float ex = (x + 0.30f) / 0.11f, ey = (y + 0.08f) / 0.16f;
+            c = Over(c, Void, Cover((Mathf.Sqrt(ex * ex + ey * ey) - 1f) * 0.11f));
+            c = Over(c, Color.white, Cover(Circle(x, y, -0.33f, -0.02f, 0.04f)));
             return c;
         }
 

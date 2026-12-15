@@ -113,7 +113,7 @@ namespace BoplExtraAbilities
         }
 
         /// <summary>How hard two Invincible bopples bounce off each other.</summary>
-        public static readonly Fix ClashPushSpeed = (Fix)18L;
+        public static readonly Fix ClashPushSpeed = (Fix)30L;
         /// <summary>How long the white hole from a clash lasts.</summary>
         public static readonly Fix ClashWhiteHoleSeconds = (Fix)2.5f;
         private static readonly Fix ClashCooldown = (Fix)1.5f;
@@ -146,7 +146,7 @@ namespace BoplExtraAbilities
         {
             if (col.physics != null && col.physics.IsGrounded()) col.physics.UnGround(true, false);
             // A little upward too, so they actually leave the ground.
-            Vec2 v = Vec2.Normalized(dir + Vec2.up * (Fix)0.25f) * ClashPushSpeed;
+            Vec2 v = Vec2.Normalized(dir + Vec2.up * (Fix)0.3f) * ClashPushSpeed;
             col.body.selfImposedVelocity = Vec2.zero;
             col.body.externalVelocity = v;
         }

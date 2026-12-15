@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using BoplFixedMath;
 using HarmonyLib;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace BoplExtraAbilities
 {
@@ -71,7 +70,6 @@ namespace BoplExtraAbilities
                     DustEffect.Spawn(pos, look);
                 }
             }
-            SnapFlash.Show();
             AudioManager.Get()?.Play("smokeBombExplosion");
         }
     }
@@ -114,164 +112,6 @@ namespace BoplExtraAbilities
     }
 
     // ------------------------------------------------------------------ visuals
-
-    /// <summary>
-    /// How Incinerate looks: while it charges, your bopple turns around on the spot, faster and
-    /// faster: facing you, then side-on, then facing away, then the other side, then back to you.
-    /// The clap at the end is the game's own Black Hole clap animation. Visual only.
-    /// </summary>
-    public class IncinerateVisual : MonoBehaviour
-    {
-        /// <summary>Turns per second at the start and at the end of the charge.</summary>
-        private const float SlowTurns = 0.6f, FastTurns = 2.6f;
-
-        private SpriteRenderer main, turner;
-        private CastSpell spell;
-        private float angle; // 0 = facing you, 180 = facing away
-
-        private void Awake()
-        {
-            main = GetComponent<SpriteRenderer>();
-            spell = GetComponent<CastSpell>();
-            var go = new GameObject("Turner");
-            go.transform.SetParent(transform, false);
-            turner = go.AddComponent<SpriteRenderer>();
-        }
-
-        private void OnEnable() => angle = 0f;
-
-        private void LateUpdate()
-        {
-            if (main == null || spell == null) return;
-
-            // During the clap (and when it's done) the game's own animation shows as normal.
-            if (spell.isCastingSpell || main.sprite == null)
-            {
-                angle = 0f;
-                main.enabled = true;
-                turner.enabled = false;
-                return;
-            }
-
-            float castTime = Mathf.Max(0.1f, (float)spell.castTime);
-            float charge = Mathf.Clamp01((float)spell.timeSinceActivation / castTime);
-            angle = Mathf.Repeat(angle + Mathf.Lerp(SlowTurns, FastTurns, charge * charge) * 360f * Time.deltaTime, 360f);
-
-            float cos = Mathf.Cos(angle * Mathf.Deg2Rad);
-            bool away = cos < 0f;
-            main.enabled = false;
-            turner.enabled = true;
-            turner.sprite = away ? BackView.Of(main.sprite) : main.sprite;
-            turner.sharedMaterial = main.sharedMaterial;
-            turner.color = main.color;
-            // Turning: it gets thin when side-on, and is mirrored on the second half of the turn.
-            turner.flipX = main.flipX ^ (angle >= 180f);
-            turner.flipY = main.flipY;
-            turner.sortingLayerID = main.sortingLayerID;
-            turner.sortingOrder = main.sortingOrder;
-            turner.transform.localScale = new Vector3(Mathf.Max(0.06f, Mathf.Abs(cos)), 1f, 1f);
-            turner.transform.localRotation = Quaternion.identity;
-        }
-
-        private void OnDisable()
-        {
-            if (main != null) main.enabled = true;
-            if (turner != null) turner.enabled = false;
-        }
-    }
-
-    /// <summary>
-    /// The back of a bopple: a copy of its picture with the face (everything inside the outline)
-    /// filled in with its body colour, so no eyes show when it faces away. Visual only.
-    /// </summary>
-    internal static class BackView
-    {
-        private static readonly Dictionary<Sprite, Sprite> cache = new Dictionary<Sprite, Sprite>();
-
-        public static Sprite Of(Sprite front)
-        {
-            if (front == null) return null;
-            if (cache.TryGetValue(front, out Sprite back)) return back ?? front;
-            try { back = Make(front); }
-            catch (System.Exception e)
-            {
-                AbilityRegistry.LogOnce("backView", "Could not make the bopple's back view: " + e.Message);
-                back = null;
-            }
-            cache[front] = back;
-            return back ?? front;
-        }
-
-        private static Sprite Make(Sprite source)
-        {
-            Rect r = source.textureRect;
-            int w = Mathf.RoundToInt(r.width), h = Mathf.RoundToInt(r.height);
-            if (w <= 2 || h <= 2) return null;
-
-            // The game's pictures can't be read directly, so copy them through the graphics card.
-            Texture src = source.texture;
-            RenderTexture rt = RenderTexture.GetTemporary(src.width, src.height, 0, RenderTextureFormat.ARGB32);
-            RenderTexture previous = RenderTexture.active;
-            Graphics.Blit(src, rt);
-            RenderTexture.active = rt;
-            var copy = new Texture2D(w, h, TextureFormat.RGBA32, false);
-            copy.ReadPixels(new Rect(r.x, r.y, w, h), 0, 0);
-            copy.Apply();
-            RenderTexture.active = previous;
-            RenderTexture.ReleaseTemporary(rt);
-
-            Color32[] px = copy.GetPixels32();
-
-            // How far each pixel is from the outside (in pixels, up to a limit).
-            int border = Mathf.Max(2, Mathf.RoundToInt(Mathf.Min(w, h) * 0.09f));
-            var depth = new int[w * h];
-            for (int i = 0; i < px.Length; i++) depth[i] = px[i].a > 200 ? border : 0;
-            for (int pass = 0; pass < border; pass++)
-                for (int y = 0; y < h; y++)
-                    for (int x = 0; x < w; x++)
-                    {
-                        int i = y * w + x;
-                        if (depth[i] == 0) continue;
-                        int m = depth[i];
-                        if (x == 0 || y == 0 || x == w - 1 || y == h - 1) m = 0;
-                        else
-                        {
-                            m = Mathf.Min(m, depth[i - 1] + 1);
-                            m = Mathf.Min(m, depth[i + 1] + 1);
-                            m = Mathf.Min(m, depth[i - w] + 1);
-                            m = Mathf.Min(m, depth[i + w] + 1);
-                        }
-                        depth[i] = m;
-                    }
-
-            // The body colour: the most common colour inside the outline.
-            var counts = new Dictionary<int, int>();
-            var sample = new Dictionary<int, Color32>();
-            for (int i = 0; i < px.Length; i++)
-            {
-                if (depth[i] < border) continue;
-                Color32 c = px[i];
-                int key = (c.r >> 3) << 10 | (c.g >> 3) << 5 | (c.b >> 3);
-                counts.TryGetValue(key, out int n);
-                counts[key] = n + 1;
-                if (n == 0) sample[key] = c;
-            }
-            if (counts.Count == 0) return null;
-            int best = -1, bestN = -1;
-            foreach (var kv in counts) if (kv.Value > bestN) { best = kv.Key; bestN = kv.Value; }
-            Color32 body = sample[best];
-
-            // Fill the inside with the body colour (keep the outline and the edge shading).
-            for (int i = 0; i < px.Length; i++)
-                if (depth[i] >= border) px[i] = new Color32(body.r, body.g, body.b, px[i].a);
-            copy.SetPixels32(px);
-            copy.Apply();
-            copy.filterMode = src.filterMode;
-
-            Vector2 pivot = new Vector2(source.pivot.x / source.rect.width, source.pivot.y / source.rect.height);
-            return Sprite.Create(copy, new Rect(0, 0, w, h), pivot, source.pixelsPerUnit);
-        }
-    }
 
     /// <summary>A bopple crumbling into ash and embers that blow away. Visual only.</summary>
     public class DustEffect : MonoBehaviour
@@ -375,40 +215,6 @@ namespace BoplExtraAbilities
                 g.r.color = c;
             }
             if (age > 3f) Destroy(gameObject);
-        }
-    }
-
-    /// <summary>A quick dark purple flash over the whole screen when Incinerate goes off. Visual only.</summary>
-    public class SnapFlash : MonoBehaviour
-    {
-        private Image image;
-        private float age;
-
-        public static void Show()
-        {
-            var go = new GameObject("IncinerateFlash");
-            Canvas canvas = go.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 30000;
-            var img = new GameObject("Flash", typeof(RectTransform), typeof(Image));
-            img.transform.SetParent(go.transform, false);
-            var rt = img.GetComponent<RectTransform>();
-            rt.anchorMin = Vector2.zero;
-            rt.anchorMax = Vector2.one;
-            rt.offsetMin = rt.offsetMax = Vector2.zero;
-            var flash = go.AddComponent<SnapFlash>();
-            flash.image = img.GetComponent<Image>();
-            flash.image.raycastTarget = false;
-            flash.image.color = new Color(0.12f, 0.02f, 0.2f, 0.85f);
-        }
-
-        private void Update()
-        {
-            age += Time.unscaledDeltaTime;
-            Color c = image.color;
-            c.a = Mathf.Clamp01(0.85f - age * 1.4f);
-            image.color = c;
-            if (c.a <= 0f) Destroy(gameObject);
         }
     }
 

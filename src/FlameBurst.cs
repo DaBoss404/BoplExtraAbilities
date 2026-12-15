@@ -307,14 +307,20 @@ namespace BoplExtraAbilities
         }
     }
 
-    /// <summary>No dark bubble left behind when the Flame's cast ends.</summary>
+    /// <summary>
+    /// On the Flame and Incinerate casters: when the cast ends, don't leave Time Stop's black
+    /// bubble behind (it showed as a split-second black screen). Visual only.
+    /// </summary>
+    public class QuietAuraExit : MonoBehaviour { }
+
+    /// <summary>No dark bubble left behind when the Flame's or Incinerate's cast ends.</summary>
     [HarmonyPatch(typeof(DarknessAura), nameof(DarknessAura.ExitEffect))]
     internal static class DarknessAura_ExitEffect_FlamePatch
     {
         [HarmonyPrefix]
         private static bool Prefix(DarknessAura __instance)
         {
-            if (__instance.GetComponentInParent<FlameCastLook>() == null) return true;
+            if (__instance.GetComponentInParent<QuietAuraExit>() == null) return true;
             if (__instance.character != null) __instance.character.color = Color.white;
             return false;
         }
@@ -326,7 +332,7 @@ namespace BoplExtraAbilities
         [HarmonyPrefix]
         private static bool Prefix(DarknessAura __instance)
         {
-            if (__instance.GetComponentInParent<FlameCastLook>() == null) return true;
+            if (__instance.GetComponentInParent<QuietAuraExit>() == null) return true;
             if (__instance.character != null) __instance.character.color = Color.white;
             return false;
         }

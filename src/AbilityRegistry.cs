@@ -325,6 +325,7 @@ namespace BoplExtraAbilities
                 aura.TargetColor = Color.white;
             }
             flame.AddComponent<FlameCastLook>();
+            flame.AddComponent<QuietAuraExit>();
             Plugin.Log.LogInfo($"Flame is based on '{baseName}'.");
             return new NamedSprite(FlameName, icon, flame, true);
         }
@@ -350,7 +351,7 @@ namespace BoplExtraAbilities
             CastSpell spell = incinerate.GetComponent<CastSpell>();
             spell.spell = killPrefab;
             spell.onlyCastableOnce = false;
-            spell.soundEffectOnCast = "spawnBlackHole";
+            spell.soundEffectOnCast = "lightning";
             spell.castTime = IncinerateChargeSeconds;
 
             // Use the Black Hole ability's animations, so at the end you clap like when you put
@@ -358,12 +359,11 @@ namespace BoplExtraAbilities
             if (BlackHoleCaster != null && BlackHoleCaster.animData != null)
             {
                 spell.animData = BlackHoleCaster.animData;
-                if (!string.IsNullOrEmpty(BlackHoleCaster.soundEffectOnCast)) spell.soundEffectOnCast = BlackHoleCaster.soundEffectOnCast;
                 Plugin.Log.LogInfo("Incinerate uses the Black Hole ability's clap animation.");
             }
             else Plugin.Log.LogInfo("Black Hole ability not found: Incinerate keeps Time Stop's animation.");
 
-            incinerate.AddComponent<IncinerateVisual>();
+            incinerate.AddComponent<QuietAuraExit>(); // no black bubble left behind at the end
             Plugin.Log.LogInfo($"Incinerate is based on '{baseName}'.");
             return new NamedSprite(IncinerateName, icon, incinerate, true);
         }
