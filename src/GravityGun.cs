@@ -69,7 +69,15 @@ namespace BoplExtraAbilities
             dir = Vec2.Normalized(dir);
 
             var points = new System.Collections.Generic.List<Vec2> { start };
-            int victimId = Trace(start, dir, shooterId, alreadyBounced ? MaxWaterBounces : 0, kind, points, out PlayerPhysics victimPhysics, out bool hitProjectile);
+            int victimId = Trace(start, dir, shooterId, alreadyBounced ? MaxWaterBounces : 0, kind, points, out PlayerPhysics victimPhysics, out bool hitProjectile, out BlackHole hitHole);
+
+            // Black hole <-> white hole.
+            if (hitHole != null)
+            {
+                hitHole.SetMass(-hitHole.GetMass());
+                hitProjectile = true;
+                AudioManager.Get()?.Play("blackholeNoClap");
+            }
 
             if (victimId >= 0)
             {
@@ -158,10 +166,11 @@ namespace BoplExtraAbilities
         /// the shooter on the way back. Adds each corner to <paramref name="points"/>.
         /// Returns the id of the player hit, or -1.
         /// </summary>
-        private static int Trace(Vec2 pos, Vec2 dir, int shooterId, int bounces, BeamKind kind, System.Collections.Generic.List<Vec2> points, out PlayerPhysics victimPhysics, out bool hitProjectile)
+        private static int Trace(Vec2 pos, Vec2 dir, int shooterId, int bounces, BeamKind kind, System.Collections.Generic.List<Vec2> points, out PlayerPhysics victimPhysics, out bool hitProjectile, out BlackHole hitHole)
         {
             victimPhysics = null;
             hitProjectile = false;
+            hitHole = null;
             int mask = LayerMask.GetMask("wall", "Player", "Ability", "Projectile", "item") | VanillaMask;
             int waterLayer = LayerMask.NameToLayer("Water");
             if (waterLayer >= 0) mask &= ~(1 << waterLayer); // we handle the water ourselves
@@ -185,6 +194,17 @@ namespace BoplExtraAbilities
                     if (w < stretch) stretch = w > Fix.Zero ? w : Fix.Zero;
                 }
                 int touched = ClosestPlayerOnBeam(pos, dir, stretch, bounces == 0 ? shooterId : -1, bounces > 0 ? shooterId : -1, out Fix along, out PlayerPhysics touchedPhysics);
+                // The Gravity Gun also flips black holes and white holes.
+                if (kind == BeamKind.Gravity)
+                {
+                    BlackHole hole = HoleRegistry.ClosestOnBeam(pos, dir, touched >= 0 ? along : stretch, out Fix holeAlong);
+                    if (hole != null)
+                    {
+                        points.Add(pos + dir * holeAlong);
+                        hitHole = hole;
+                        return -1;
+                    }
+                }
                 if (touched >= 0)
                 {
                     points.Add(pos + dir * along);

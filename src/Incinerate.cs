@@ -7,19 +7,20 @@ using UnityEngine.UI;
 namespace BoplExtraAbilities
 {
     /// <summary>
-    /// The Gauntlet.
+    /// Incinerate.
     /// - It has a long charge-up (it starts empty each round).
-    /// - Use it: you turn into a golden gauntlet and float in place (built on the game's Time Stop
-    ///   ability, so it works the same way: hold the button while it channels).
-    /// - Then you snap, and every other bopple on the map (except your teammates) turns to dust.
-    /// - Bopples dusted this way show up half turned to dust on the end-of-round screen.
+    /// - Use it like Time Stop (with its purple and orange glow): hold the button while you spin
+    ///   around faster and faster.
+    /// - When it's ready, your hands clap together around a black hole, and every other bopple on
+    ///   the map (except your teammates, and anyone who is a rock) crumbles away.
+    /// - Bopples incinerated this way show up half crumbled on the end-of-round screen.
     ///
-    /// The charging and the snap happen inside the game's synced simulation,
+    /// The charging and the kill happen inside the game's synced simulation,
     /// so it's the same for everyone online.
     /// </summary>
-    public static class Gauntlet
+    public static class Incinerate
     {
-        /// <summary>Players turned to dust by a snap this round.</summary>
+        /// <summary>Players incinerated this round.</summary>
         private static readonly HashSet<int> dusted = new HashSet<int>();
 
         public static bool WasDusted(int playerId) => dusted.Contains(playerId);
@@ -32,7 +33,7 @@ namespace BoplExtraAbilities
 
         internal static void ClearDusted() => dusted.Clear();
 
-        /// <summary>The snap: everyone not on the caster's team dies (except rocks and Invincible bopples).</summary>
+        /// <summary>The kill: everyone not on the caster's team dies (except rocks and Invincible bopples).</summary>
         internal static void Snap(int casterId, Vec2 where)
         {
             PlayerHandler handler = PlayerHandler.Get();
@@ -60,7 +61,7 @@ namespace BoplExtraAbilities
             {
                 PlayerCollision col = sc.GetActivePlayerCollision();
                 if (col == null || col.IsDestroyed) continue;
-                // Someone who is a rock right now is too tough to be snapped.
+                // Someone who is a rock right now is too tough to be incinerated.
                 if (col.GetComponent<BounceBall>() != null || col.GetComponentInParent<BounceBall>() != null) continue;
                 SpriteRenderer look = col.GetComponent<SpriteRenderer>();
                 Vector3 pos = col.transform.position;
@@ -75,8 +76,8 @@ namespace BoplExtraAbilities
         }
     }
 
-    /// <summary>What the Gauntlet casts: does the snap once, then removes itself.</summary>
-    public class GauntletSnap : MonoUpdatable, IPlayerIdHolder
+    /// <summary>What Incinerate casts: does the kill once, then removes itself.</summary>
+    public class IncinerateSpell : MonoUpdatable, IPlayerIdHolder
     {
         private int casterId = -1;
         private bool done;
@@ -89,7 +90,7 @@ namespace BoplExtraAbilities
         {
             if (done) return;
             done = true;
-            Gauntlet.Snap(casterId, GetComponent<FixTransform>().position);
+            Incinerate.Snap(casterId, GetComponent<FixTransform>().position);
             Updater.DestroyFix(gameObject);
         }
 
@@ -99,140 +100,185 @@ namespace BoplExtraAbilities
     }
 
     [HarmonyPatch(typeof(Updater), nameof(Updater.PreLevelLoad))]
-    internal static class Updater_PreLevelLoad_GauntletPatch
+    internal static class Updater_PreLevelLoad_IncineratePatch
     {
         [HarmonyPostfix]
-        private static void Postfix() => Gauntlet.NewRound();
+        private static void Postfix() => Incinerate.NewRound();
     }
 
     [HarmonyPatch(typeof(GameSessionHandler), "SpawnPlayers")]
-    internal static class GameSessionHandler_SpawnPlayers_GauntletPatch
+    internal static class GameSessionHandler_SpawnPlayers_IncineratePatch
     {
         [HarmonyPrefix]
-        private static void Prefix() => Gauntlet.ClearDusted();
+        private static void Prefix() => Incinerate.ClearDusted();
     }
 
     // ------------------------------------------------------------------ visuals
 
     /// <summary>
-    /// Draws the gauntlet instead of the Time Stop caster: your bopple squishes and stretches
-    /// and morphs into a gauntlet in your own colour (with a golden cuff and the six stones),
-    /// which punches up when it snaps. Visual only.
+    /// How Incinerate looks: instead of floating still, your bopple spins around, faster and faster
+    /// as it charges. Then two hands in your colour clap together and a black hole pops out
+    /// between them. Visual only.
     /// </summary>
-    public class GauntletVisual : MonoBehaviour
+    public class IncinerateVisual : MonoBehaviour
     {
-        internal static Sprite OpenHand, OpenDetails, SnapHand, SnapDetails;
+        internal static Sprite Hand, Hole;
 
-        private const float MorphSeconds = 0.4f;
+        /// <summary>How long the hands take to come together.</summary>
+        private const float ClapSeconds = 0.2f;
 
-        private SpriteRenderer main;
-        private Transform root;
-        private SpriteRenderer hand, details, blob;
+        private SpriteRenderer main, spinner, left, right;
         private CastSpell spell;
         private Ability ability;
-        private float age, snapAge = -1f;
-        private bool wasSnapping;
+        private float spin, clapAge = -1f;
+        private bool popped;
 
         private void Awake()
         {
             main = GetComponent<SpriteRenderer>();
             spell = GetComponent<CastSpell>();
             ability = GetComponent<Ability>();
-            root = new GameObject("Gauntlet").transform;
-            root.SetParent(transform, false);
-            blob = Child("Blob");
-            blob.transform.SetParent(transform, false); // not inside the growing gauntlet
-            hand = Child("Hand");
-            details = Child("Details");
+            spinner = Child("Spinner");
+            left = Child("LeftHand");
+            right = Child("RightHand");
+            left.flipX = true;
         }
 
         private SpriteRenderer Child(string name)
         {
             var go = new GameObject(name);
-            go.transform.SetParent(root, false);
+            go.transform.SetParent(transform, false);
             return go.AddComponent<SpriteRenderer>();
         }
 
         private void OnEnable()
         {
-            age = 0f;
-            snapAge = -1f;
-            wasSnapping = false;
-        }
-
-        private static float Elastic(float t)
-        {
-            // 0 -> overshoot -> 1, like a bouncy pop.
-            t = Mathf.Clamp01(t);
-            return 1f - Mathf.Cos(t * Mathf.PI * 2.5f) * Mathf.Exp(-t * 5f);
+            spin = 0f;
+            clapAge = -1f;
+            popped = false;
         }
 
         private void LateUpdate()
         {
-            if (main == null) return;
-            age += Time.deltaTime;
-            main.enabled = false;
+            if (main == null || spell == null) return;
+            float dt = Time.deltaTime;
 
-            // Your bopple and its colour.
-            Material playerMat = null;
-            Sprite slimeSprite = null;
+            // The spinning copy of the bopple (the game keeps animating the hidden original).
+            main.enabled = false;
+            spinner.sprite = main.sprite;
+            spinner.sharedMaterial = main.sharedMaterial;
+            spinner.color = main.color;
+            spinner.flipX = main.flipX;
+            spinner.flipY = main.flipY;
+            spinner.sortingLayerID = main.sortingLayerID;
+            spinner.sortingOrder = main.sortingOrder;
+
+            float castTime = Mathf.Max(0.1f, (float)spell.castTime);
+            float charge = Mathf.Clamp01((float)spell.timeSinceActivation / castTime);
+            bool clapping = spell.isCastingSpell;
+            if (!clapping)
+            {
+                spin += Mathf.Lerp(300f, 1700f, charge * charge) * dt;
+                clapAge = -1f;
+                popped = false;
+            }
+            else
+            {
+                // Stop spinning, landing upright, for the clap.
+                spin = Mathf.MoveTowards(spin, Mathf.Ceil(spin / 360f) * 360f, 3000f * dt);
+                if (clapAge < 0f) clapAge = 0f;
+                clapAge += dt;
+            }
+            spinner.transform.localRotation = Quaternion.Euler(0f, 0f, -spin);
+
+            // The hands.
+            float size = main.sprite != null ? Mathf.Max(0.5f, main.sprite.bounds.size.x) : 1.5f;
+            bool showHands = clapping && Hand != null;
+            left.enabled = right.enabled = showHands;
+            if (!showHands) return;
+
             Color colour = Color.white;
             if (ability != null)
             {
-                PlayerInfo info = ability.GetPlayerInfo();
-                playerMat = info.playerMaterial;
-                SpriteRenderer sr = info.slimeController != null ? info.slimeController.GetPlayerSprite() : null;
-                if (sr != null) slimeSprite = sr.sprite;
-                if (playerMat != null) colour = playerMat.GetColor(BoppleColors.MainColour);
+                Material m = ability.GetPlayerInfo().playerMaterial;
+                if (m != null && m.HasProperty(BoppleColors.MainColour)) colour = m.GetColor(BoppleColors.MainColour);
             }
-            colour.a = 1f;
-
-            bool snapping = spell != null && spell.isCastingSpell;
-            if (snapping && !wasSnapping) snapAge = 0f;
-            wasSnapping = snapping;
-            if (snapAge >= 0f) snapAge += Time.deltaTime;
-
-            hand.sprite = snapping ? SnapHand : OpenHand;
-            details.sprite = snapping ? SnapDetails : OpenDetails;
-            hand.color = Color.Lerp(colour, Color.white, 0.12f);
-            foreach (SpriteRenderer r in new[] { blob, hand, details })
+            float t = Mathf.Clamp01(clapAge / ClapSeconds);
+            float ease = t * t;
+            float apart = Mathf.Lerp(1.6f, 0.32f, ease) * size;
+            float shake = t >= 1f ? Mathf.Sin(clapAge * 90f) * 0.04f * size : 0f;
+            float height = 0.25f * size;
+            float tilt = Mathf.Lerp(35f, 8f, ease);
+            colour.a = Mathf.Clamp01(clapAge / 0.08f);
+            foreach (SpriteRenderer h in new[] { left, right })
             {
-                r.sortingLayerID = main.sortingLayerID;
+                h.sprite = Hand;
+                h.color = colour;
+                h.sortingLayerID = main.sortingLayerID;
+                h.sortingOrder = main.sortingOrder + 2;
+                h.transform.localScale = Vector3.one * size * 0.75f;
             }
-            blob.sortingOrder = main.sortingOrder;
-            hand.sortingOrder = main.sortingOrder + 1;
-            details.sortingOrder = main.sortingOrder + 2;
+            left.transform.localPosition = new Vector3(-apart + shake, height, 0f);
+            right.transform.localPosition = new Vector3(apart - shake, height, 0f);
+            left.transform.localRotation = Quaternion.Euler(0f, 0f, -tilt);
+            right.transform.localRotation = Quaternion.Euler(0f, 0f, tilt);
 
-            root.rotation = Quaternion.identity;
-            blob.transform.rotation = Quaternion.identity;
-
-            // The morph: the bopple stretches up and fades while the gauntlet pops out of it.
-            float t = age / MorphSeconds;
-            if (t < 1f && slimeSprite != null)
+            if (t >= 1f && !popped)
             {
-                blob.enabled = true;
-                blob.sprite = slimeSprite;
-                if (playerMat != null) blob.sharedMaterial = playerMat;
-                float squash = Mathf.Sin(Mathf.Clamp01(t * 1.4f) * Mathf.PI);
-                blob.transform.localScale = new Vector3(1f - 0.45f * t, 1f + 0.6f * squash, 1f);
-                blob.color = new Color(1f, 1f, 1f, 1f - Mathf.SmoothStep(0.3f, 1f, t));
+                popped = true;
+                ClapHole.Spawn(transform.position + new Vector3(0f, height, 0f), size, main.sortingLayerID, main.sortingOrder + 1);
+                AudioManager.Get()?.Play("blackholeNoClap");
             }
-            else blob.enabled = false;
+        }
 
-            float grow = Elastic((age - MorphSeconds * 0.25f) / MorphSeconds);
-            Color fade = new Color(1f, 1f, 1f, Mathf.Clamp01((age - MorphSeconds * 0.2f) / (MorphSeconds * 0.4f)));
-            hand.color = new Color(hand.color.r, hand.color.g, hand.color.b, fade.a);
-            details.color = fade;
-
-            // Gentle float while channelling; a punch when it snaps.
-            float punch = snapAge >= 0f ? 1f + 0.3f * Mathf.Sin(Mathf.Clamp01(snapAge / 0.25f) * Mathf.PI) : 1f;
-            float wobble = 1f + 0.03f * Mathf.Sin(age * 6f);
-            root.localScale = new Vector3(grow * wobble * punch, grow * (2f - wobble) * punch, 1f);
-            root.localPosition = new Vector3(0f, snapping ? 0f : Mathf.Sin(age * 3f) * 0.08f, 0f);
+        private void OnDisable()
+        {
+            if (main != null) main.enabled = true;
+            if (left != null) left.enabled = false;
+            if (right != null) right.enabled = false;
         }
     }
 
-    /// <summary>A bopple crumbling into dust that blows away. Visual only.</summary>
+    /// <summary>The black hole between the clapping hands: it bursts out big, then collapses. Visual only.</summary>
+    public class ClapHole : MonoBehaviour
+    {
+        private const float Seconds = 0.7f;
+        private SpriteRenderer ren;
+        private float age, size;
+
+        public static void Spawn(Vector3 position, float boppleSize, int layer, int order)
+        {
+            if (IncinerateVisual.Hole == null) return;
+            var go = new GameObject("IncinerateClapHole");
+            go.transform.position = position;
+            var v = go.AddComponent<ClapHole>();
+            v.size = boppleSize;
+            v.ren = go.AddComponent<SpriteRenderer>();
+            v.ren.sprite = IncinerateVisual.Hole;
+            v.ren.sortingLayerID = layer;
+            v.ren.sortingOrder = order;
+            go.transform.localScale = Vector3.zero;
+        }
+
+        private void Update()
+        {
+            age += Time.deltaTime;
+            float t = age / Seconds;
+            if (t >= 1f)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            // Burst out (to about 3 bopples wide), wobble, then get sucked away to nothing.
+            float s = t < 0.2f ? Mathf.SmoothStep(0f, 3f, t / 0.2f)
+                    : t < 0.65f ? 3f + 0.25f * Mathf.Sin((t - 0.2f) * 40f)
+                    : Mathf.Lerp(3f, 0f, Mathf.SmoothStep(0f, 1f, (t - 0.65f) / 0.35f));
+            transform.localScale = Vector3.one * s * size;
+            transform.localRotation = Quaternion.Euler(0f, 0f, -age * 400f);
+        }
+    }
+
+    /// <summary>A bopple crumbling into ash and embers that blow away. Visual only.</summary>
     public class DustEffect : MonoBehaviour
     {
         private static Sprite speck;
@@ -245,7 +291,7 @@ namespace BoplExtraAbilities
 
         public static void Spawn(Vector3 position, SpriteRenderer look)
         {
-            var go = new GameObject("GauntletDust");
+            var go = new GameObject("IncinerateAsh");
             go.transform.position = position;
             go.AddComponent<DustEffect>().Setup(look);
         }
@@ -298,7 +344,10 @@ namespace BoplExtraAbilities
                 go.transform.localScale = Vector3.one * (0.6f + (float)rng.NextDouble() * 1.2f);
                 var r = go.AddComponent<SpriteRenderer>();
                 r.sprite = speck;
-                r.color = Color.Lerp(dust, Color.black, (float)rng.NextDouble() * 0.3f);
+                // Mostly dark ash, some glowing embers.
+                r.color = rng.NextDouble() < 0.3
+                    ? Color.Lerp(new Color(1f, 0.45f, 0.08f), new Color(1f, 0.85f, 0.3f), (float)rng.NextDouble())
+                    : Color.Lerp(dust, new Color(0.12f, 0.1f, 0.1f), 0.5f + (float)rng.NextDouble() * 0.4f);
                 r.sortingLayerID = layer;
                 r.sortingOrder = order + 1;
                 grains.Add(new Grain
@@ -334,7 +383,7 @@ namespace BoplExtraAbilities
         }
     }
 
-    /// <summary>A quick white flash over the whole screen when the snap happens. Visual only.</summary>
+    /// <summary>A quick dark purple flash over the whole screen when Incinerate goes off. Visual only.</summary>
     public class SnapFlash : MonoBehaviour
     {
         private Image image;
@@ -342,7 +391,7 @@ namespace BoplExtraAbilities
 
         public static void Show()
         {
-            var go = new GameObject("GauntletSnapFlash");
+            var go = new GameObject("IncinerateFlash");
             Canvas canvas = go.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 30000;
@@ -355,7 +404,7 @@ namespace BoplExtraAbilities
             var flash = go.AddComponent<SnapFlash>();
             flash.image = img.GetComponent<Image>();
             flash.image.raycastTarget = false;
-            flash.image.color = new Color(1f, 0.95f, 0.8f, 0.85f);
+            flash.image.color = new Color(0.12f, 0.02f, 0.2f, 0.85f);
         }
 
         private void Update()
@@ -370,7 +419,7 @@ namespace BoplExtraAbilities
 
     // ------------------------------------------------------------------ end-of-round picture
 
-    /// <summary>On the end-of-round screen, bopples that were snapped are shown half turned to dust.</summary>
+    /// <summary>On the end-of-round screen, bopples that were incinerated are shown half crumbled away.</summary>
     [HarmonyPatch(typeof(AbilitySelectCircle), nameof(AbilitySelectCircle.SetPlayer))]
     internal static class AbilitySelectCircle_SetPlayer_DustPatch
     {
@@ -379,7 +428,7 @@ namespace BoplExtraAbilities
         [HarmonyPostfix]
         private static void Postfix(AbilitySelectCircle __instance, int id, bool isWinner)
         {
-            if (isWinner || !Gauntlet.WasDusted(id)) return;
+            if (isWinner || !Incinerate.WasDusted(id)) return;
             try
             {
                 // Start from the ordinary, alive-looking bopple picture if there is one.

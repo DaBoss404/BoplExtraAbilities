@@ -19,7 +19,7 @@ namespace BoplExtraAbilities
     {
         public const string BlackHoleBombName = "Black Hole Bomb";
         public const string GravityGunName = "Gravity Gun";
-        public const string GauntletName = "Gauntlet";
+        public const string IncinerateName = "Incinerate";
         public const string InvincibleName = "Invincible";
         public const string FlameName = "Flame";
         public const string SpeedUpName = "Speed Up";
@@ -28,14 +28,14 @@ namespace BoplExtraAbilities
         // Seconds between uses.
         public static readonly Fix BlackHoleBombCooldown = (Fix)8L;
         public static readonly Fix GravityGunCooldown = (Fix)6L;
-        /// <summary>The Gauntlet's long charge-up.</summary>
-        public static readonly Fix GauntletCooldown = (Fix)22L;
+        /// <summary>Incinerate's long charge-up.</summary>
+        public static readonly Fix IncinerateCooldown = (Fix)22L;
 
-        /// <summary>How long you hold the gauntlet before it snaps (Time Stop's own is longer).</summary>
         /// <summary>How long the Flame's jump-and-cast takes before the trail bursts.</summary>
         public static readonly Fix FlameCastSeconds = Fix.One;
 
-        public static readonly Fix GauntletChargeSeconds = (Fix)3L;
+        /// <summary>How long you hold Incinerate before the clap.</summary>
+        public static readonly Fix IncinerateChargeSeconds = (Fix)5L;
         public static readonly Fix InvincibleCooldown = (Fix)12L;
         public static readonly Fix FlameCooldown = (Fix)12L;
         public static readonly Fix SpeedUpCooldown = (Fix)8L;
@@ -46,7 +46,7 @@ namespace BoplExtraAbilities
         private static GameObject holder;
         // The abilities that were built successfully, in a fixed order.
         private static readonly List<NamedSprite> entries = new List<NamedSprite>();
-        private static readonly HashSet<string> OurNames = new HashSet<string> { BlackHoleBombName, GravityGunName, GauntletName, InvincibleName, FlameName, SpeedUpName, SlowDownName };
+        private static readonly HashSet<string> OurNames = new HashSet<string> { BlackHoleBombName, GravityGunName, IncinerateName, InvincibleName, FlameName, SpeedUpName, SlowDownName };
 
         /// <summary>Prefab of the game's real black hole (taken from the vanilla Black Hole ability).</summary>
         internal static GameObject BlackHolePrefab;
@@ -156,7 +156,7 @@ namespace BoplExtraAbilities
                 // Each ability is built on its own: if one fails, the others still work.
                 TryBuild(BlackHoleBombName, () => BuildBlackHoleBomb(grenadeEntry));
                 TryBuild(GravityGunName, () => BuildBeamGun(list, GravityGunName, IconPainter.Kind.GravityGun, BeamKind.Gravity, GravityGunCooldown, grenadeEntry.sprite));
-                TryBuild(GauntletName, () => BuildGauntlet(list, grenadeEntry.sprite));
+                TryBuild(IncinerateName, () => BuildIncinerate(list, grenadeEntry.sprite));
                 TryBuild(InvincibleName, () => BuildEffect(list, InvincibleName, IconPainter.Kind.Invincible, PlayerEffects.Kind.Invincible, InvincibleCooldown, grenadeEntry.sprite));
                 TryBuild(FlameName, () => BuildFlame(list, grenadeEntry.sprite));
                 TryBuild(SpeedUpName, () => BuildBeamGun(list, SpeedUpName, IconPainter.Kind.SpeedUp, BeamKind.SpeedUp, SpeedUpCooldown, grenadeEntry.sprite));
@@ -270,7 +270,7 @@ namespace BoplExtraAbilities
             return new NamedSprite(name, icon, gun, true);
         }
 
-        /// <summary>The game's Time Stop ability (the base for the Gauntlet and the Flame).</summary>
+        /// <summary>The game's Time Stop ability (the base for Incinerate and the Flame).</summary>
         private static GameObject FindTimeStop(NamedSpriteList list, out string baseName)
         {
             foreach (NamedSprite s in list.sprites)
@@ -325,38 +325,37 @@ namespace BoplExtraAbilities
             return new NamedSprite(FlameName, icon, flame, true);
         }
 
-        private static NamedSprite BuildGauntlet(NamedSpriteList list, Sprite iconSizeReference)
+        private static NamedSprite BuildIncinerate(NamedSpriteList list, Sprite iconSizeReference)
         {
-            Sprite icon = IconPainter.PaintIcon(IconPainter.Kind.Gauntlet, iconSizeReference);
+            Sprite icon = IconPainter.PaintIcon(IconPainter.Kind.Incinerate, iconSizeReference);
             OurTextures.Add(icon.texture);
 
-            // A copy of the game's Time Stop ability (you transform, float in place and channel),
-            // but what it casts at the end is the snap instead of the time stop.
+            // A copy of the game's Time Stop ability (you transform and channel, with its purple
+            // and orange glow), but you spin, and what it casts at the end is the kill.
             GameObject baseSpell = FindTimeStop(list, out string baseName);
-            if (baseSpell == null) throw new System.Exception("The Time Stop ability wasn't found, so the Gauntlet can't be built.");
+            if (baseSpell == null) throw new System.Exception("The Time Stop ability wasn't found, so Incinerate can't be built.");
 
-            GameObject snapPrefab = new GameObject("GauntletSnap");
-            snapPrefab.transform.SetParent(holder.transform, false);
-            snapPrefab.AddComponent<FixTransform>();
-            snapPrefab.AddComponent<GauntletSnap>();
+            GameObject killPrefab = new GameObject("IncinerateSpell");
+            killPrefab.transform.SetParent(holder.transform, false);
+            killPrefab.AddComponent<FixTransform>();
+            killPrefab.AddComponent<IncinerateSpell>();
 
-            GameObject gauntlet = Object.Instantiate(baseSpell, holder.transform);
-            gauntlet.name = GauntletName; // must equal the list entry name (used for online sync)
-            SetCooldown(gauntlet, GauntletCooldown);
-            CastSpell spell = gauntlet.GetComponent<CastSpell>();
-            spell.spell = snapPrefab;
+            GameObject incinerate = Object.Instantiate(baseSpell, holder.transform);
+            incinerate.name = IncinerateName; // must equal the list entry name (used for online sync)
+            SetCooldown(incinerate, IncinerateCooldown);
+            CastSpell spell = incinerate.GetComponent<CastSpell>();
+            spell.spell = killPrefab;
             spell.onlyCastableOnce = false;
-            spell.soundEffectOnCast = "lightning";
-            if (spell.castTime > GauntletChargeSeconds) spell.castTime = GauntletChargeSeconds;
+            spell.soundEffectOnCast = "spawnBlackHole";
+            spell.castTime = IncinerateChargeSeconds;
 
-            Sprite main = MainSprite(gauntlet);
-            GauntletVisual.OpenHand = IconPainter.PaintGauntlet(main, snapped: false, layer: 1);
-            GauntletVisual.OpenDetails = IconPainter.PaintGauntlet(main, snapped: false, layer: 2);
-            GauntletVisual.SnapHand = IconPainter.PaintGauntlet(main, snapped: true, layer: 1);
-            GauntletVisual.SnapDetails = IconPainter.PaintGauntlet(main, snapped: true, layer: 2);
-            gauntlet.AddComponent<GauntletVisual>();
-            Plugin.Log.LogInfo($"Gauntlet is based on '{baseName}'.");
-            return new NamedSprite(GauntletName, icon, gauntlet, true);
+            IncinerateVisual.Hand = IconPainter.PaintHand(1f);
+            IncinerateVisual.Hole = IconPainter.PaintBlackHole(1f);
+            OurTextures.Add(IncinerateVisual.Hand.texture);
+            OurTextures.Add(IncinerateVisual.Hole.texture);
+            incinerate.AddComponent<IncinerateVisual>();
+            Plugin.Log.LogInfo($"Incinerate is based on '{baseName}'.");
+            return new NamedSprite(IncinerateName, icon, incinerate, true);
         }
 
         /// <summary>

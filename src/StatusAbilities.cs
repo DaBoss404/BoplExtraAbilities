@@ -92,6 +92,9 @@ namespace BoplExtraAbilities
             {
                 foreach (Player other in PlayerHandler.Get().PlayerList())
                 {
+                    // Two Invincible bopples bump: they bounce apart and leave a white hole.
+                    if (other != null && other.Id > p.Id && other.IsAlive && IsInvincible(other.Id)) TryClash(p, other, mine);
+
                     if (other == null || other.Id == p.Id || other.Team == p.Team || !other.IsAlive) continue;
                     foreach (PlayerCollision theirs in SlimeRegistry.ActiveCollisions(other.Id))
                     {
@@ -109,6 +112,45 @@ namespace BoplExtraAbilities
             }
         }
 
+        /// <summary>How hard two Invincible bopples bounce off each other.</summary>
+        public static readonly Fix ClashPushSpeed = (Fix)45L;
+        /// <summary>How long the white hole from a clash lasts.</summary>
+        public static readonly Fix ClashWhiteHoleSeconds = (Fix)2.5f;
+        private static readonly Fix ClashCooldown = (Fix)1.5f;
+        private static readonly Dictionary<long, Fix> lastClash = new Dictionary<long, Fix>();
+
+        private static void TryClash(Player a, Player b, List<PlayerCollision> mine)
+        {
+            long pair = (long)a.Id * 1000 + b.Id;
+            if (lastClash.TryGetValue(pair, out Fix last) && Now < last + ClashCooldown) return;
+            foreach (PlayerCollision theirs in SlimeRegistry.ActiveCollisions(b.Id))
+            {
+                foreach (PlayerCollision me in mine)
+                {
+                    Vec2 between = theirs.body.position - me.body.position;
+                    Fix reach = Radius(me) + Radius(theirs);
+                    if (Vec2.SqrMagnitude(between) >= reach * reach) continue;
+
+                    lastClash[pair] = Now;
+                    Vec2 mid = me.body.position + between * (Fix)0.5f;
+                    Vec2 dir = Vec2.SqrMagnitude(between) > (Fix)0.0001f ? Vec2.Normalized(between) : Vec2.right;
+                    Push(me, -dir);
+                    Push(theirs, dir);
+                    BlackHoleBombLifetime.SpawnWhiteHole(mid, ClashWhiteHoleSeconds);
+                    return;
+                }
+            }
+        }
+
+        private static void Push(PlayerCollision col, Vec2 dir)
+        {
+            if (col.physics != null && col.physics.IsGrounded()) col.physics.UnGround(true, false);
+            // A little upward too, so they actually leave the ground.
+            Vec2 v = Vec2.Normalized(dir + Vec2.up * (Fix)0.35f) * ClashPushSpeed;
+            col.body.selfImposedVelocity = Vec2.zero;
+            col.body.externalVelocity = v;
+        }
+
         internal static Fix Radius(PlayerCollision col)
         {
             Fix r = col.physics != null ? col.physics.radius : Fix.One;
@@ -118,6 +160,7 @@ namespace BoplExtraAbilities
         internal static void ClearAll()
         {
             invincible.Clear();
+            lastClash.Clear();
             speedUntil.Clear();
             speedFactor.Clear();
         }
@@ -206,7 +249,7 @@ namespace BoplExtraAbilities
 
     /// <summary>
     /// Invincible also blocks the kills that normally ignore protection (black holes, being
-    /// crushed, the Gauntlet...). The only exception is falling in the water or off the map,
+    /// crushed, Incinerate...). The only exception is falling in the water or off the map,
     /// which the game handles in DestroyIfOutsideSceneBounds.selfDestruct.
     /// </summary>
     internal static class InvincibleGuard

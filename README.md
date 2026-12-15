@@ -21,19 +21,22 @@ Press the ability button and you turn into a ray gun, just like the game's other
 - After 3 seconds their gravity goes back to normal by itself. It also resets if they die or a new round starts.
 - **Save your teammate:** shoot someone who is already flying up and their gravity flips **back to normal** straight away.
 - Like the game's own beam, it **bounces off the water** once (not on space levels). Use it for trick shots, and the bounced beam can hit **you** too: aim (nearly) **straight down at the water below you** and it bounces back up into you. This works for all three guns.
+- Shoot a **black hole** and it turns into a **white hole** (it pushes things away instead of pulling them in). Shoot a white hole and it turns back into a black hole.
 - It also works on **projectiles**: shoot a rocket and it turns around; shoot a grenade, arrow or other thrown thing and its gravity flips, so it **falls up**.
 - Walls block the beam. Cooldown: 6 seconds.
 
-## Gauntlet 🧤
-A golden gauntlet with six coloured gems.
+## Incinerate 🕳️
+Clap a black hole into existence and wipe out the map.
 
-- It has a long charge-up: **22 seconds** from the start of the round, and you hold the button for **3 seconds** to snap.
-- Use it like Time Stop: hold the button. Your bopple squishes and **morphs into a gauntlet in your own colour** (golden cuff, six stones) and floats in place while it powers up (let go too early and it's cancelled).
-- Then you **snap**: the screen flashes and **every other bopple on the map turns to dust**. Your teammates are spared, and so is anyone who is a **Rock** (or Invincible) at that moment.
-- On the end-of-round screen, bopples that were snapped are shown **half turned to dust**.
+- It has a long charge-up: **22 seconds** from the start of the round.
+- Use it like Time Stop, with its **purple and orange glow**: hold the button for **5 seconds** (let go too early and it's cancelled). Instead of floating still, **you spin around**, faster and faster.
+- When it's ready, **two hands in your colour clap together** and a **black hole** bursts out between them. Then **every other bopple on the map crumbles away** into ash and embers. Your teammates are spared, and so is anyone who is a **Rock** (or Invincible) at that moment.
+- On the end-of-round screen, bopples that were incinerated are shown **half crumbled away**.
 
 ## Invincible ⭐
-Press it and for **4 seconds** **nothing can kill you** (not even black holes, crushing or the Gauntlet) **except falling in the water or off the map**, and **anyone you run into dies**. **Big stars in your colour** spin around you. Cooldown: 12 seconds.
+Press it and for **4 seconds** **nothing can kill you** (not even black holes, crushing or Incinerate) **except falling in the water or off the map**, and **anyone you run into dies**. **Big stars in your colour** spin around you. Cooldown: 12 seconds.
+
+If **two Invincible bopples bump into each other**, they **bounce apart** and a **white hole** appears where they met for 2.5 seconds, pushing everything away.
 
 ## Flame 🔥
 Press it and you **jump up** and do a casting animation (like Time Stop, but without its dark and orange glow). After a second, **all the slime trail you've left this round bursts into big flames** for **1 second**, and **anyone touching it dies** (not you or your teammates).
@@ -111,8 +114,9 @@ All the settings are near the top of these files in `src\`:
 | Beam range | `GravityGun.cs` | `Range` |
 | Water bounces | `GravityGun.cs` | `MaxWaterBounces` |
 | Icon size | `IconPainter.cs` | `IconFill` |
-| Gauntlet cooldown | `AbilityRegistry.cs` | `GauntletCooldown` |
-| Gauntlet hold-to-snap time | `AbilityRegistry.cs` | `GauntletChargeSeconds` |
+| Incinerate cooldown | `AbilityRegistry.cs` | `IncinerateCooldown` |
+| Incinerate hold time | `AbilityRegistry.cs` | `IncinerateChargeSeconds` |
+| Invincible bump push and white hole time | `StatusAbilities.cs` | `ClashPushSpeed`, `ClashWhiteHoleSeconds` |
 | Invincible, Speed Up, Slow Down timings and strength | `StatusAbilities.cs` | top of `PlayerEffects` |
 | Flame burn time and reach | `FlameBurst.cs` | `BurnSeconds`, `BurnReach` |
 | Flame cast time | `AbilityRegistry.cs` | `FlameCastSeconds` |
@@ -123,10 +127,11 @@ Rebuild after changing anything. If you play online, everyone needs the rebuilt 
 
 ## How it works (for the curious)
 
-- `AbilityRegistry.cs` copies the game's own Grenade ability for the bomb, and copies one of the game's aimable ray guns for the Gravity Gun. The Gauntlet and the Flame are copies of the game's Time Stop ability that cast the snap or the trail burst instead. Invincible is a copy of Teleport that starts an effect instead; Speed Up and Slow Down are copies of an aimable ray gun, like the Gravity Gun. It then adds all seven to the end of the game's ability list. Online matches send abilities by name, so as long as everyone has the mod, everyone gets the same list.
+- `AbilityRegistry.cs` copies the game's own Grenade ability for the bomb, and copies one of the game's aimable ray guns for the Gravity Gun. Incinerate and the Flame are copies of the game's Time Stop ability that cast the wipe-out or the trail burst instead. Invincible is a copy of Teleport that starts an effect instead; Speed Up and Slow Down are copies of an aimable ray gun, like the Gravity Gun. It then adds all seven to the end of the game's ability list. Online matches send abilities by name, so as long as everyone has the mod, everyone gets the same list.
 - `BlackHoleBomb.cs` replaces the grenade's explosion with the game's real black hole, then shrinks and removes it after a few seconds.
 - `GravityGun.cs` uses the game's own collision check to see what the beam hits.
-- `Gauntlet.cs` does the snap and draws the dust.
+- `Incinerate.cs` does the wipe-out and draws the spin, the clapping hands, the black hole and the ash.
+- `HoleRegistry.cs` keeps a list of the black and white holes so the Gravity Gun can flip them.
 - `StatusAbilities.cs` runs Invincible and the Speed Up / Slow Down effects.
 - `FlameBurst.cs` keeps track of everyone's slime trail (in the synced simulation, so it's the same for everyone online) and sets it alight.
 - `ColorPicker.cs` is the colour picker, and `BoppleColors.cs` applies the colours and shares them with your friends through the Steam lobby. They only change how things look, never the game itself.

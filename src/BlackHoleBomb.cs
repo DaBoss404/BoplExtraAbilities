@@ -102,6 +102,7 @@ namespace BoplExtraAbilities
         public static readonly Fix StartMassMultiplier = (Fix)2L;
 
         private BlackHole hole;
+        private Fix lifetime = LifetimeSeconds;
         private Fix age;
         private Fix massAtCollapseStart;
         private Fix sizeAtCollapseStart;
@@ -113,6 +114,28 @@ namespace BoplExtraAbilities
             hole = blackHole;
             hole.playerForce *= PlayerPullMultiplier;
             hole.SetMass(hole.GetMass() * StartMassMultiplier);
+        }
+
+        /// <summary>
+        /// A temporary white hole (it pushes everything away instead of pulling), e.g. where two
+        /// Invincible bopples bumped into each other. Made from the game's own black hole with
+        /// its mass turned negative, which is how the game itself makes white holes.
+        /// </summary>
+        public static void SpawnWhiteHole(Vec2 at, Fix seconds)
+        {
+            GameObject prefab = AbilityRegistry.BlackHolePrefab;
+            if (prefab == null) return;
+            GameObject holeObj = FixTransform.InstantiateFixed(prefab, at);
+            holeObj.GetComponent<IPlayerIdHolder>()?.SetPlayerId(Constants.ENVIRONMENTAL_PLAYER_ID);
+            BlackHole hole = holeObj.GetComponent<BlackHole>();
+            if (hole == null) return;
+            hole.OwnerId = Constants.ENVIRONMENTAL_PLAYER_ID;
+            var life = holeObj.AddComponent<BlackHoleBombLifetime>();
+            life.hole = hole;
+            life.lifetime = seconds;
+            hole.playerForce *= PlayerPullMultiplier;
+            hole.SetMass(-hole.GetMass() * StartMassMultiplier);
+            AudioManager.Get()?.Play("spawnBlackHole");
         }
 
         public void Awake()
@@ -128,7 +151,7 @@ namespace BoplExtraAbilities
 
             age += simDeltaTime;
 
-            if (!collapsing && age >= LifetimeSeconds - CollapseSeconds)
+            if (!collapsing && age >= lifetime - CollapseSeconds)
             {
                 collapsing = true;
                 massAtCollapseStart = hole.GetMass();
@@ -138,8 +161,9 @@ namespace BoplExtraAbilities
 
             if (collapsing)
             {
-                Fix remaining = LifetimeSeconds - age;
-                if (remaining <= Fix.Zero || massAtCollapseStart <= Fix.Zero)
+                Fix remaining = lifetime - age;
+                // (A white hole's mass is below zero, so check for exactly zero.)
+                if (remaining <= Fix.Zero || massAtCollapseStart == Fix.Zero)
                 {
                     finished = true;
                     Updater.DestroyFix(hole.gameObject);

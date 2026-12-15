@@ -10,7 +10,7 @@ namespace BoplExtraAbilities
     /// </summary>
     internal static class IconPainter
     {
-        public enum Kind { BlackHoleBomb, GravityGun, Gauntlet, Invincible, Flame, SpeedUp, SlowDown }
+        public enum Kind { BlackHoleBomb, GravityGun, Incinerate, Invincible, Flame, SpeedUp, SlowDown }
 
         private const int Size = 256;
 
@@ -49,7 +49,7 @@ namespace BoplExtraAbilities
                 switch (kind)
                 {
                     case Kind.BlackHoleBomb: return BombIcon(x, y);
-                    case Kind.Gauntlet: return Gauntlet(x * 0.9f, y * 0.9f - 0.02f, false);
+                    case Kind.Incinerate: return IncinerateIcon(x, y);
                     case Kind.Invincible: return InvincibleIcon(x, y);
                     case Kind.Flame: return FlameShape(x * 0.85f, y * 0.85f + 0.08f, 0f, true);
                     case Kind.SpeedUp: return SpeedIcon(x, y, faster: true);
@@ -107,21 +107,6 @@ namespace BoplExtraAbilities
         {
             Sprite s = Paint(reference, (u, v) => Bomb(u * 1.1f, v * 1.1f), "BlackHoleBomb", useVisibleBounds: true);
             return s;
-        }
-
-        /// <summary>The gauntlet you turn into (open hand, or snapping). Same size as the picture it replaces.</summary>
-        /// <param name="layer">0: the whole golden gauntlet. 1: only the hand, in white, to be tinted in
-        /// the bopple's colour. 2: everything on top of the hand (outline, cuff, gems, flash).</param>
-        public static Sprite PaintGauntlet(Sprite reference, bool snapped, int layer = 0)
-        {
-            float world = 2f;
-            if (reference != null)
-            {
-                Bounds b = reference.bounds;
-                float m = Mathf.Max(b.size.x, b.size.y);
-                if (m > 0.05f) world = m;
-            }
-            return PaintSquare((u, v) => Gauntlet(u, v, snapped, layer), "Gauntlet" + (snapped ? "Snap" : "") + layer, Size / world);
         }
 
         /// <summary>A plain white filled circle, used behind our icons for the team colour.</summary>
@@ -321,91 +306,58 @@ namespace BoplExtraAbilities
             return Mathf.Sqrt(ex * ex + ey * ey);
         }
 
-        private static readonly Color Gold = new Color(1.00f, 0.80f, 0.22f);
-        private static readonly Color GoldLight = new Color(1.00f, 0.93f, 0.60f);
-        private static readonly Color GoldDark = new Color(0.72f, 0.46f, 0.08f);
-        private static readonly Color[] Gems =
+        /// <summary>Signed distance to an open hand, fingers up, palm facing you (about -0.7..0.7 wide, -1..0.9 tall).</summary>
+        private static float HandDistance(float x, float y)
         {
-            new Color(0.62f, 0.25f, 0.95f), // purple
-            new Color(0.25f, 0.55f, 1.00f), // blue
-            new Color(1.00f, 0.22f, 0.25f), // red
-            new Color(1.00f, 0.55f, 0.12f), // orange
-            new Color(1.00f, 0.90f, 0.20f), // yellow
-            new Color(0.25f, 0.90f, 0.40f), // green
-        };
+            float d = RoundBox(x, y, -0.02f, -0.22f, 0.40f, 0.36f, 0.18f);              // palm
+            d = Mathf.Min(d, RoundBox(x, y, -0.02f, -0.72f, 0.26f, 0.22f, 0.08f));      // wrist
+            d = Mathf.Min(d, Segment(x, y, -0.30f, 0.00f, -0.33f, 0.58f) - 0.095f);    // little finger
+            d = Mathf.Min(d, Segment(x, y, -0.10f, 0.05f, -0.10f, 0.80f) - 0.10f);     // ring finger
+            d = Mathf.Min(d, Segment(x, y, 0.10f, 0.05f, 0.11f, 0.86f) - 0.10f);       // middle finger
+            d = Mathf.Min(d, Segment(x, y, 0.29f, 0.00f, 0.32f, 0.70f) - 0.095f);      // pointer
+            d = Mathf.Min(d, Segment(x, y, 0.34f, -0.36f, 0.66f, 0.02f) - 0.11f);      // thumb
+            return d;
+        }
 
-        /// <summary>
-        /// A golden gauntlet with six coloured gems, fingers up. When snapped, the middle finger
-        /// and thumb meet and there's a flash.
-        /// </summary>
-        private static Color Gauntlet(float x, float y, bool snapped, int layer = 0)
+        /// <summary>A white open hand with a dark outline (tinted in the bopple's colour in the game).</summary>
+        public static Sprite PaintHand(float worldSize)
+            => PaintSquare((u, v) =>
+            {
+                float d = HandDistance(u * 1.05f, v * 1.05f + 0.03f);
+                Color c = Over(Clear, new Color(0.15f, 0.12f, 0.2f), Cover(d - 0.06f));
+                return Over(c, Color.white, Cover(d));
+            }, "Hand", Size / Mathf.Max(0.1f, worldSize));
+
+        /// <summary>A black hole: a black centre with a glowing orange and purple edge.</summary>
+        public static Sprite PaintBlackHole(float worldSize)
+            => PaintSquare((u, v) => BlackHoleDisc(u, v, 1f), "BlackHole", Size / Mathf.Max(0.1f, worldSize));
+
+        private static Color BlackHoleDisc(float x, float y, float size)
         {
+            float r = Mathf.Sqrt(x * x + y * y) / size;
             Color c = Clear;
-            bool hand_ = layer != 2, details = layer != 1;
-            Color skin = layer == 1 ? new Color(0.93f, 0.93f, 0.93f) : Gold;
-            Color skinLight = layer == 1 ? Color.white : GoldLight;
-            Color skinDark = layer == 1 ? new Color(0.70f, 0.70f, 0.70f) : GoldDark;
+            // Soft purple glow, then an orange ring, then the black centre.
+            c = Over(c, Purple, Mathf.Clamp01(1f - (r - 0.55f) / 0.42f) * 0.75f * (r > 0.5f ? 1f : 0f));
+            c = Over(c, Orange, Cover((Mathf.Abs(r - 0.58f) - 0.07f) * size));
+            c = Over(c, OrangeLight, Cover((Mathf.Abs(r - 0.56f) - 0.025f) * size));
+            c = Over(c, Void, Cover((r - 0.52f) * size));
+            return c;
+        }
 
-            // Shape pieces (signed distances).
-            float cuff = RoundBox(x, y, 0f, -0.72f, 0.36f, 0.16f, 0.06f);
-            float palm = RoundBox(x, y, 0f, -0.18f, 0.40f, 0.40f, 0.16f);
-            float fingers = 10f;
-            float[] fx = { -0.29f, -0.10f, 0.10f, 0.29f };
-            float[] fTop = snapped ? new[] { 0.30f, 0.32f, 0.36f, 0.28f } : new[] { 0.58f, 0.74f, 0.80f, 0.66f };
-            for (int i = 0; i < 4; i++)
+        /// <summary>The Incinerate icon: two hands clapping a black hole between them.</summary>
+        private static Color IncinerateIcon(float x, float y)
+        {
+            Color c = BlackHoleDisc(x, y - 0.02f, 0.62f);
+            Color outline = new Color(0.10f, 0.12f, 0.25f);
+            for (int side = -1; side <= 1; side += 2)
             {
-                float top = fTop[i];
-                fingers = Mathf.Min(fingers, RoundBox(x, y, fx[i], (0.10f + top) / 2f, 0.085f, (top - 0.10f) / 2f + 0.02f, 0.08f));
-            }
-            // Thumb: out to the side when open; up against the middle finger when snapping.
-            float thumb = snapped
-                ? Segment(x, y, -0.40f, -0.20f, -0.12f, 0.36f) - 0.10f
-                : Segment(x, y, -0.40f, -0.25f, -0.66f, 0.10f) - 0.10f;
-
-            float hand = Mathf.Min(Mathf.Min(palm, fingers), Mathf.Min(thumb, cuff));
-
-            // Outline, then the hand, then shading.
-            if (details) c = Over(c, GoldDark, Cover(hand - 0.035f) * (layer == 2 ? 1f - Cover(hand) : 1f));
-            if (hand_)
-            {
-                c = Over(c, skin, Cover(hand));
-                for (int i = 0; i < 4; i++)
-                    c = Over(c, skinLight, Cover(RoundBox(x, y, fx[i] - 0.03f, (0.20f + fTop[i]) / 2f, 0.02f, (fTop[i] - 0.20f) / 2f, 0.02f)) * 0.7f);
-                // Knuckle line.
-                c = Over(c, skinDark, Cover(RoundBox(x, y, 0f, 0.10f, 0.38f, 0.015f, 0.01f)) * 0.8f);
-            }
-            if (!details) return c;
-            // Golden cuff.
-            c = Over(c, GoldDark, Cover(cuff) * 0.9f);
-            c = Over(c, Gold, Cover(RoundBox(x, y, 0f, -0.70f, 0.32f, 0.10f, 0.05f)));
-
-            // Gems: one on each finger (or knuckle), one on the thumb, the big one on the back of the hand.
-            for (int i = 0; i < 4; i++)
-            {
-                float gy = snapped ? 0.20f : 0.24f;
-                c = Over(c, GoldDark, Cover(Circle(x, y, fx[i], gy, 0.065f)));
-                c = Over(c, Gems[i + 1], Cover(Circle(x, y, fx[i], gy, 0.048f)));
-            }
-            float tx = snapped ? -0.30f : -0.50f, ty = snapped ? 0.02f : -0.08f;
-            c = Over(c, GoldDark, Cover(Circle(x, y, tx, ty, 0.065f)));
-            c = Over(c, Gems[5], Cover(Circle(x, y, tx, ty, 0.048f)));
-            c = Over(c, GoldDark, Cover(Circle(x, y, 0.02f, -0.28f, 0.15f)));
-            c = Over(c, Gems[0], Cover(Circle(x, y, 0.02f, -0.28f, 0.12f)));
-            c = Over(c, Color.white, Cover(Circle(x, y, -0.03f, -0.23f, 0.035f)) * 0.8f);
-
-            if (snapped)
-            {
-                // The snap: a white star burst above the touching fingers.
-                float sx = x + 0.05f, sy = y - 0.55f;
-                float star = Mathf.Sqrt(sx * sx + sy * sy) - (0.12f + 0.09f * Mathf.Cos(Mathf.Atan2(sy, sx) * 4f));
-                c = Over(c, Color.white, Cover(star));
-                for (int k = 0; k < 3; k++)
-                {
-                    float a = 0.9f + k * 0.7f;
-                    float ax = -0.05f + Mathf.Cos(a) * 0.26f, ay = 0.55f + Mathf.Sin(a) * 0.26f;
-                    float bx = -0.05f + Mathf.Cos(a) * 0.36f, by = 0.55f + Mathf.Sin(a) * 0.36f;
-                    c = Over(c, Color.white, Cover(Segment(x, y, ax, ay, bx, by) - 0.03f));
-                }
+                // Each hand tilted in towards the hole, the right one mirrored.
+                float hx = (x - side * 0.62f) * side, hy = y + 0.05f;
+                float a = -0.4f;
+                float rx = hx * Mathf.Cos(a) - hy * Mathf.Sin(a), ry = hx * Mathf.Sin(a) + hy * Mathf.Cos(a);
+                float d = HandDistance(rx / 0.5f, ry / 0.5f) * 0.5f;
+                c = Over(c, outline, Cover(d - 0.045f));
+                c = Over(c, Color.white, Cover(d));
             }
             return c;
         }
