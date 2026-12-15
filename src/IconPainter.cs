@@ -330,18 +330,18 @@ namespace BoplExtraAbilities
             return Mathf.Min(a, b) - h * h * k * 0.25f;
         }
 
-        // A pink bopple: round head, wobbly slime bottom, two big googly eyes and a little mouth.
+        // A pink bopple: round head on a wide puddle of slime, two big googly eyes on top and a little mouth.
         private static readonly Color BopplePink = new Color(1.00f, 0.66f, 0.80f);
         private static readonly Color BopplePinkLight = new Color(1.00f, 0.80f, 0.89f);
         private static readonly Color BoppleLine = new Color(0.55f, 0.22f, 0.38f);
-        private static readonly Vector3[] BoppleEyes = { new Vector3(-0.30f, 0.26f, 0.24f), new Vector3(0.30f, 0.28f, 0.29f) };
+        private static readonly Vector3[] BoppleEyes = { new Vector3(-0.27f, 0.40f, 0.24f), new Vector3(0.27f, 0.43f, 0.28f) };
 
         private static float BoppleBody(float x, float y)
         {
-            float head = Ellipse(x, y, 0f, 0.02f, 0.74f, 0.58f);
-            float wavy = y + 0.045f * Mathf.Sin(x * 11f + 0.6f);
-            float bottom = RoundBox(x, wavy, 0f, -0.42f, 0.86f, 0.2f, 0.18f);
-            return SmoothMin(head, bottom, 0.25f);
+            float head = Ellipse(x, y, 0f, 0.08f, 0.66f, 0.6f);
+            float wavy = y + 0.035f * Mathf.Sin(x * 13f + 0.6f);
+            float puddle = Ellipse(x, wavy, 0f, -0.47f, 0.86f, 0.16f);
+            return SmoothMin(head, puddle, 0.32f);
         }
 
         /// <summary>The bopple's whole outline, eyes included.</summary>
@@ -358,7 +358,8 @@ namespace BoplExtraAbilities
             float body = BoppleBody(x, y);
             c = Over(c, BoppleLine, Cover(BoppleSolid(x, y) - 0.055f));
             c = Over(c, BopplePink, Cover(body));
-            c = Over(c, BopplePinkLight, Cover(Ellipse(x, y, -0.05f, 0.38f, 0.45f, 0.18f)) * 0.5f * Cover(body));
+            c = Over(c, new Color(0.93f, 0.50f, 0.68f), Cover(Ellipse(x, y, 0f, -0.52f, 0.95f, 0.16f)) * 0.6f * Cover(body)); // shade on the puddle
+            c = Over(c, BopplePinkLight, Cover(Ellipse(x, y, -0.22f, 0.12f, 0.16f, 0.10f)) * 0.6f * Cover(body));        // shine
             foreach (Vector3 e in BoppleEyes)
             {
                 c = Over(c, BoppleLine, Cover(Circle(x, y, e.x, e.y, e.z + 0.045f)));
@@ -366,9 +367,9 @@ namespace BoplExtraAbilities
                 c = Over(c, new Color(0.12f, 0.10f, 0.14f), Cover(Circle(x, y, e.x - e.z * 0.32f, e.y + e.z * 0.30f, e.z * 0.40f)));
                 c = Over(c, Color.white, Cover(Circle(x, y, e.x - e.z * 0.42f, e.y + e.z * 0.42f, e.z * 0.11f)));
             }
-            float mouth = Ellipse(x, y, 0f, -0.08f, 0.11f, 0.085f);
+            float mouth = Ellipse(x, y, 0f, 0.10f, 0.10f, 0.08f);
             c = Over(c, new Color(0.30f, 0.08f, 0.15f), Cover(mouth));
-            c = Over(c, new Color(0.95f, 0.45f, 0.55f), Cover(Mathf.Max(mouth, Ellipse(x, y, 0f, -0.15f, 0.08f, 0.05f))));
+            c = Over(c, new Color(0.95f, 0.45f, 0.55f), Cover(Mathf.Max(mouth, Ellipse(x, y, 0f, 0.04f, 0.075f, 0.045f))));
             return c;
         }
 
@@ -379,7 +380,7 @@ namespace BoplExtraAbilities
             Color ember = new Color(1.00f, 0.55f, 0.12f);
 
             // The ragged line where the bopple is burning away.
-            float Cut(float yy) => -0.10f + 0.07f * Mathf.Sin(yy * 9f + 0.5f) + 0.035f * Mathf.Sin(yy * 23f);
+            float Cut(float yy) => -0.05f + 0.07f * Mathf.Sin(yy * 9f + 0.5f) + 0.035f * Mathf.Sin(yy * 23f);
 
             Color c = Clear;
 
