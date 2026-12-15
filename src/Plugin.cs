@@ -14,7 +14,7 @@ namespace BoplExtraAbilities
     {
         public const string Guid = "com.daboss404.boplextraabilities";
         public const string Name = "Bopl Extra Abilities";
-        public const string Version = "1.3.2";
+        public const string Version = "1.4.0";
 
         internal static ManualLogSource Log;
 

@@ -32,6 +32,9 @@ namespace BoplExtraAbilities
         public static readonly Fix GauntletCooldown = (Fix)22L;
 
         /// <summary>How long you hold the gauntlet before it snaps (Time Stop's own is longer).</summary>
+        /// <summary>How long the Flame's jump-and-cast takes before the trail bursts.</summary>
+        public static readonly Fix FlameCastSeconds = Fix.One;
+
         public static readonly Fix GauntletChargeSeconds = (Fix)3L;
         public static readonly Fix InvincibleCooldown = (Fix)12L;
         public static readonly Fix FlameCooldown = (Fix)12L;
@@ -155,7 +158,7 @@ namespace BoplExtraAbilities
                 TryBuild(GravityGunName, () => BuildBeamGun(list, GravityGunName, IconPainter.Kind.GravityGun, BeamKind.Gravity, GravityGunCooldown, grenadeEntry.sprite));
                 TryBuild(GauntletName, () => BuildGauntlet(list, grenadeEntry.sprite));
                 TryBuild(InvincibleName, () => BuildEffect(list, InvincibleName, IconPainter.Kind.Invincible, PlayerEffects.Kind.Invincible, InvincibleCooldown, grenadeEntry.sprite));
-                TryBuild(FlameName, () => BuildEffect(list, FlameName, IconPainter.Kind.Flame, PlayerEffects.Kind.Flame, FlameCooldown, grenadeEntry.sprite));
+                TryBuild(FlameName, () => BuildFlame(list, grenadeEntry.sprite));
                 TryBuild(SpeedUpName, () => BuildBeamGun(list, SpeedUpName, IconPainter.Kind.SpeedUp, BeamKind.SpeedUp, SpeedUpCooldown, grenadeEntry.sprite));
                 TryBuild(SlowDownName, () => BuildBeamGun(list, SlowDownName, IconPainter.Kind.SlowDown, BeamKind.SlowDown, SlowDownCooldown, grenadeEntry.sprite));
                 built = true;
@@ -267,6 +270,61 @@ namespace BoplExtraAbilities
             return new NamedSprite(name, icon, gun, true);
         }
 
+        /// <summary>The game's Time Stop ability (the base for the Gauntlet and the Flame).</summary>
+        private static GameObject FindTimeStop(NamedSpriteList list, out string baseName)
+        {
+            foreach (NamedSprite s in list.sprites)
+            {
+                CastSpell cs = s.associatedGameObject != null ? s.associatedGameObject.GetComponent<CastSpell>() : null;
+                if (cs != null && cs.spell != null && cs.spell.GetComponent<TimeStop>() != null)
+                {
+                    baseName = s.name;
+                    return s.associatedGameObject;
+                }
+            }
+            baseName = null;
+            return null;
+        }
+
+        private static NamedSprite BuildFlame(NamedSpriteList list, Sprite iconSizeReference)
+        {
+            Sprite icon = IconPainter.PaintIcon(IconPainter.Kind.Flame, iconSizeReference);
+            OurTextures.Add(icon.texture);
+
+            // A copy of Time Stop: you jump up and do its casting animation (without its dark and
+            // orange glow), and what it casts is the burst that sets your slime trail alight.
+            GameObject baseSpell = FindTimeStop(list, out string baseName);
+            if (baseSpell == null) throw new System.Exception("The Time Stop ability wasn't found, so the Flame can't be built.");
+
+            GameObject burstPrefab = new GameObject("FlameBurst");
+            burstPrefab.transform.SetParent(holder.transform, false);
+            burstPrefab.AddComponent<FixTransform>();
+            burstPrefab.AddComponent<FlameBurstSpell>();
+
+            GameObject flame = Object.Instantiate(baseSpell, holder.transform);
+            flame.name = FlameName; // must equal the list entry name (used for online sync)
+            SetCooldown(flame, FlameCooldown);
+            CastSpell spell = flame.GetComponent<CastSpell>();
+            spell.spell = burstPrefab;
+            spell.onlyCastableOnce = false;
+            spell.castTime = FlameCastSeconds;
+            spell.affectMusicVolume = false;
+            spell.soundEffectOnCast = "meteor_jump";
+            spell.cameraShake = AnimationCurve.Linear(0f, 0f, 1f, 0.25f);
+
+            // Hide Time Stop's glow (keep the objects: the game still talks to them).
+            DarknessAura aura = spell.Aura;
+            if (aura != null)
+            {
+                foreach (SpriteRenderer r in new[] { aura.redGlow, aura.blackGlow, aura.blackStreams, aura.BlackFade, aura.OrangeFlare })
+                    if (r != null) r.enabled = false;
+                aura.TargetColor = Color.white;
+            }
+            flame.AddComponent<FlameCastLook>();
+            Plugin.Log.LogInfo($"Flame is based on '{baseName}'.");
+            return new NamedSprite(FlameName, icon, flame, true);
+        }
+
         private static NamedSprite BuildGauntlet(NamedSpriteList list, Sprite iconSizeReference)
         {
             Sprite icon = IconPainter.PaintIcon(IconPainter.Kind.Gauntlet, iconSizeReference);
@@ -274,18 +332,7 @@ namespace BoplExtraAbilities
 
             // A copy of the game's Time Stop ability (you transform, float in place and channel),
             // but what it casts at the end is the snap instead of the time stop.
-            GameObject baseSpell = null;
-            string baseName = null;
-            foreach (NamedSprite s in list.sprites)
-            {
-                CastSpell cs = s.associatedGameObject != null ? s.associatedGameObject.GetComponent<CastSpell>() : null;
-                if (cs != null && cs.spell != null && cs.spell.GetComponent<TimeStop>() != null)
-                {
-                    baseSpell = s.associatedGameObject;
-                    baseName = s.name;
-                    break;
-                }
-            }
+            GameObject baseSpell = FindTimeStop(list, out string baseName);
             if (baseSpell == null) throw new System.Exception("The Time Stop ability wasn't found, so the Gauntlet can't be built.");
 
             GameObject snapPrefab = new GameObject("GauntletSnap");

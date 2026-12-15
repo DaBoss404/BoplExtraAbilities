@@ -36,13 +36,17 @@ A golden gauntlet with six coloured gems.
 Press it and for **4 seconds** **nothing can kill you** (not even black holes, crushing or the Gauntlet) **except falling in the water or off the map**, and **anyone you run into dies**. **Big stars in your colour** spin around you. Cooldown: 12 seconds.
 
 ## Flame 🔥
-Press it and for **4 seconds** your slime trail **leaves fire** wherever you move along the ground. Each fire burns for **3 seconds**, and **anyone else who touches it dies**. Cooldown: 12 seconds.
+Press it and you **jump up** and do a casting animation (like Time Stop, but without its dark and orange glow). After a second, **all the slime trail you've left this round bursts into big flames** for **1 second**, and **anyone touching it dies** (not you or your teammates).
+
+- If someone else has walked over part of your trail (so it's painted in their colour now), **that part doesn't burn**.
+- Cooldown: 12 seconds.
 
 ## Speed Up ⏩ and Slow Down ⏪
 Two more guns that work like the Gravity Gun: you turn into a gun, aim, and let go to fire a beam (green for Speed Up, orange for Slow Down).
 
 - **Speed Up:** whoever it hits is **faster for 6 seconds**: they move, fall and recharge abilities faster.
 - **Slow Down:** whoever it hits is **slower for 5 seconds**.
+- Shoot someone who's sped up with Slow Down (or slowed down with Speed Up) and they go straight **back to normal speed**.
 - The beams **bounce off the water**, so you can hit yourself on purpose (Speed Up yourself!) or by accident.
 - Cooldown: 8 seconds each.
 
@@ -109,7 +113,9 @@ All the settings are near the top of these files in `src\`:
 | Icon size | `IconPainter.cs` | `IconFill` |
 | Gauntlet cooldown | `AbilityRegistry.cs` | `GauntletCooldown` |
 | Gauntlet hold-to-snap time | `AbilityRegistry.cs` | `GauntletChargeSeconds` |
-| Invincible, Flame, Speed Up, Slow Down timings and strength | `StatusAbilities.cs` | top of `PlayerEffects` |
+| Invincible, Speed Up, Slow Down timings and strength | `StatusAbilities.cs` | top of `PlayerEffects` |
+| Flame burn time and reach | `FlameBurst.cs` | `BurnSeconds`, `BurnReach` |
+| Flame cast time | `AbilityRegistry.cs` | `FlameCastSeconds` |
 | Team circle size behind icons | `IconBackground.cs` | `CircleSize` |
 | Cooldowns | `AbilityRegistry.cs` | the `...Cooldown` settings |
 
@@ -117,11 +123,12 @@ Rebuild after changing anything. If you play online, everyone needs the rebuilt 
 
 ## How it works (for the curious)
 
-- `AbilityRegistry.cs` copies the game's own Grenade ability for the bomb, and copies one of the game's aimable ray guns for the Gravity Gun. The Gauntlet is a copy of the game's Time Stop ability that casts the snap instead. Invincible and Flame are copies of Teleport that start an effect instead; Speed Up and Slow Down are copies of an aimable ray gun, like the Gravity Gun. It then adds all seven to the end of the game's ability list. Online matches send abilities by name, so as long as everyone has the mod, everyone gets the same list.
+- `AbilityRegistry.cs` copies the game's own Grenade ability for the bomb, and copies one of the game's aimable ray guns for the Gravity Gun. The Gauntlet and the Flame are copies of the game's Time Stop ability that cast the snap or the trail burst instead. Invincible is a copy of Teleport that starts an effect instead; Speed Up and Slow Down are copies of an aimable ray gun, like the Gravity Gun. It then adds all seven to the end of the game's ability list. Online matches send abilities by name, so as long as everyone has the mod, everyone gets the same list.
 - `BlackHoleBomb.cs` replaces the grenade's explosion with the game's real black hole, then shrinks and removes it after a few seconds.
 - `GravityGun.cs` uses the game's own collision check to see what the beam hits.
 - `Gauntlet.cs` does the snap and draws the dust.
-- `StatusAbilities.cs` runs Invincible, Flame, and the Speed Up / Slow Down effects.
+- `StatusAbilities.cs` runs Invincible and the Speed Up / Slow Down effects.
+- `FlameBurst.cs` keeps track of everyone's slime trail (in the synced simulation, so it's the same for everyone online) and sets it alight.
 - `ColorPicker.cs` is the colour picker, and `BoppleColors.cs` applies the colours and shares them with your friends through the Steam lobby. They only change how things look, never the game itself.
 - `IconBackground.cs` draws the round team-colour circle behind the mod's icons.
 - `GravityReversal.cs` flips the direction gravity is applied for affected players, timed on the game's synced clock, so it lasts exactly 3 seconds for everyone.

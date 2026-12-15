@@ -6,11 +6,9 @@ using UnityEngine;
 namespace BoplExtraAbilities
 {
     /// <summary>
-    /// Two press-and-go abilities (built like the game's Teleport):
-    /// - Invincible: for 4 seconds nothing can kill you except falling in the water (or off the map), and anyone you run into dies.
-    ///   Stars in your colour spin around you.
-    /// - Flame: for 4 seconds your slime trail leaves fire. Each fire burns for 3 seconds,
-    ///   and anyone else who touches it dies.
+    /// Invincible, a press-and-go ability (built like the game's Teleport): for 4 seconds nothing
+    /// can kill you except falling in the water (or off the map), and anyone you run into dies.
+    /// Stars in your colour spin around you. (Flame is in FlameBurst.cs.)
     /// And the effects of the Speed Up and Slow Down guns (see GravityGun.cs): whoever is hit
     /// gets faster for 6 seconds or slower for 5 seconds.
     ///
@@ -22,8 +20,6 @@ namespace BoplExtraAbilities
         public enum Kind { Invincible, Flame, SpeedUp, SlowDown }
 
         public static readonly Fix InvincibleSeconds = (Fix)4L;
-        public static readonly Fix FlameSeconds = (Fix)4L;
-        public static readonly Fix FireSeconds = (Fix)3L;
         public static readonly Fix SpeedUpSeconds = (Fix)6L;
         public static readonly Fix SlowDownSeconds = (Fix)5L;
 
@@ -31,46 +27,19 @@ namespace BoplExtraAbilities
         public static readonly Fix SpeedUpFactor = (Fix)1.6f;
         public static readonly Fix SlowDownFactor = (Fix)0.5f;
 
-        /// <summary>Size of each fire (radius), and how far apart they're dropped.</summary>
-        public static readonly Fix FireRadius = (Fix)0.9f;
-        public static readonly Fix FireSpacing = (Fix)1.1f;
-
         private static Fix Now => Updater.SimTimeSinceLevelLoaded;
 
         // playerId -> end time, per effect
         private static readonly Dictionary<int, Fix> invincible = new Dictionary<int, Fix>();
-        private static readonly Dictionary<int, Fix> flame = new Dictionary<int, Fix>();
         private static readonly Dictionary<int, Fix> speedUntil = new Dictionary<int, Fix>();
         private static readonly Dictionary<int, Fix> speedFactor = new Dictionary<int, Fix>();
-
-        public struct Fire
-        {
-            public int id;
-            public Vec2 pos;
-            public Fix until;
-            public int owner;
-            public int team;
-        }
-
-        private static readonly List<Fire> fires = new List<Fire>();
-        private static readonly Dictionary<int, Vec2> lastFire = new Dictionary<int, Vec2>();
-        private static int nextFireId;
-
-        public static IReadOnlyList<Fire> Fires => fires;
 
         private static bool Active(Dictionary<int, Fix> d, int id) => d.TryGetValue(id, out Fix until) && Now < until;
 
         public static bool IsInvincible(int id) => Active(invincible, id);
-        public static bool IsFlaming(int id) => Active(flame, id);
 
         public static Fix TimeFactor(int id)
             => Active(speedUntil, id) && speedFactor.TryGetValue(id, out Fix f) ? f : Fix.One;
-
-        public static bool FireExists(int fireId)
-        {
-            for (int i = 0; i < fires.Count; i++) if (fires[i].id == fireId) return true;
-            return false;
-        }
 
         /// <summary>Starts an effect (called when the ability is used, inside the synced simulation).</summary>
         public static void Begin(Kind kind, int casterId)
@@ -86,18 +55,22 @@ namespace BoplExtraAbilities
                     StarsVisual.Show(casterId, InvincibleSeconds);
                     AudioManager.Get()?.Play("transform1");
                     break;
-                case Kind.Flame:
-                    flame[casterId] = Now + FlameSeconds;
-                    lastFire.Remove(casterId);
-                    StatusVisual.Show(casterId, kind, FlameSeconds);
-                    AudioManager.Get()?.Play("startEngine");
-                    break;
             }
         }
 
         /// <summary>Speed Up / Slow Down gun hit: that player gets faster or slower for a while.</summary>
         public static void ChangeSpeed(int playerId, bool faster)
         {
+            // Hit with the opposite gun while sped up / slowed down: back to normal speed.
+            if (Active(speedUntil, playerId) && speedFactor.TryGetValue(playerId, out Fix current)
+                && (current > Fix.One) != faster)
+            {
+                speedUntil.Remove(playerId);
+                speedFactor.Remove(playerId);
+                StatusVisual.Hide(playerId);
+                AudioManager.Get()?.Play("return");
+                return;
+            }
             Fix seconds = faster ? SpeedUpSeconds : SlowDownSeconds;
             speedUntil[playerId] = Now + seconds;
             speedFactor[playerId] = faster ? SpeedUpFactor : SlowDownFactor;
@@ -110,47 +83,9 @@ namespace BoplExtraAbilities
         {
             if (p == null) return;
 
-            // Burnt-out fires go away.
-            for (int i = fires.Count - 1; i >= 0; i--)
-                if (Now >= fires[i].until) fires.RemoveAt(i);
-
+            FlameBurst.Tick(p);
             if (!p.IsAlive) return;
             List<PlayerCollision> mine = SlimeRegistry.ActiveCollisions(p.Id);
-
-            // Flame: drop fire along the slime trail (while touching the ground).
-            if (IsFlaming(p.Id))
-            {
-                foreach (SlimeController sc in SlimeRegistry.Of(p.Id))
-                {
-                    if (!sc.isActiveAndEnabled || sc.playerPhysics == null || !sc.playerPhysics.IsGrounded()) continue;
-                    Vec2 at = sc.body.position;
-                    if (lastFire.TryGetValue(p.Id, out Vec2 last) && Vec2.Distance(last, at) < FireSpacing) continue;
-                    lastFire[p.Id] = at;
-                    var fire = new Fire { id = nextFireId++, pos = at, until = Now + FireSeconds, owner = p.Id, team = p.Team };
-                    fires.Add(fire);
-                    FireVisual.Spawn(fire);
-                }
-            }
-
-            // Fire: touching someone else's kills you.
-            if (fires.Count > 0)
-            {
-                foreach (PlayerCollision col in mine)
-                {
-                    Vec2 pos = col.body.position;
-                    Fix reach = Radius(col) + FireRadius;
-                    for (int i = 0; i < fires.Count; i++)
-                    {
-                        Fire f = fires[i];
-                        if (f.team == p.Team) continue;
-                        if (Vec2.SqrMagnitude(f.pos - pos) < reach * reach)
-                        {
-                            col.killPlayer(f.owner, spawnEffect: true, ignoreInvulnerability: false, CauseOfDeath.Other);
-                            break;
-                        }
-                    }
-                }
-            }
 
             // Invincible: anyone you run into dies.
             if (IsInvincible(p.Id) && mine.Count > 0)
@@ -183,12 +118,8 @@ namespace BoplExtraAbilities
         internal static void ClearAll()
         {
             invincible.Clear();
-            flame.Clear();
             speedUntil.Clear();
             speedFactor.Clear();
-            fires.Clear();
-            lastFire.Clear();
-            nextFireId = 0;
         }
     }
 
@@ -338,8 +269,23 @@ namespace BoplExtraAbilities
         private float seconds, age;
         private LineRenderer ring;
 
+        private static void Hide(int playerId, PlayerEffects.Kind kind)
+        {
+            foreach (StatusVisual v in FindObjectsOfType<StatusVisual>())
+                if (v.playerId == playerId && v.kind == kind) Destroy(v.gameObject);
+        }
+
+        /// <summary>Removes the Speed Up / Slow Down ring from a player.</summary>
+        public static void Hide(int playerId)
+        {
+            foreach (StatusVisual v in FindObjectsOfType<StatusVisual>())
+                if (v.playerId == playerId && (v.kind == PlayerEffects.Kind.SpeedUp || v.kind == PlayerEffects.Kind.SlowDown))
+                    Destroy(v.gameObject);
+        }
+
         public static void Show(int playerId, PlayerEffects.Kind kind, Fix duration)
         {
+            Hide(playerId, kind);
             var go = new GameObject("EffectRing_" + kind + "_" + playerId);
             var v = go.AddComponent<StatusVisual>();
             v.playerId = playerId;
@@ -444,45 +390,6 @@ namespace BoplExtraAbilities
                 stars[i].color = colour;
                 stars[i].enabled = !blink;
             }
-        }
-    }
-
-    /// <summary>One fire on the ground. Visual only; it disappears when the game's fire burns out.</summary>
-    public class FireVisual : MonoBehaviour
-    {
-        private static Sprite[] frames;
-        private int fireId;
-        private SpriteRenderer ren;
-        private float age;
-
-        public static void Spawn(PlayerEffects.Fire fire)
-        {
-            if (frames == null)
-            {
-                frames = new Sprite[3];
-                for (int i = 0; i < 3; i++) frames[i] = IconPainter.PaintFlame(i, (float)PlayerEffects.FireRadius * 2.4f);
-            }
-            var go = new GameObject("Fire_" + fire.id);
-            go.transform.position = new Vector3((float)fire.pos.x, (float)fire.pos.y + (float)PlayerEffects.FireRadius * 0.6f, 0f);
-            var v = go.AddComponent<FireVisual>();
-            v.fireId = fire.id;
-            v.ren = go.AddComponent<SpriteRenderer>();
-            v.ren.sprite = frames[0];
-            v.ren.sortingOrder = 40;
-            v.age = fire.id * 0.37f; // so neighbouring fires don't flicker in step
-        }
-
-        private void Update()
-        {
-            age += Time.deltaTime;
-            if (!PlayerEffects.FireExists(fireId))
-            {
-                Destroy(gameObject);
-                return;
-            }
-            ren.sprite = frames[(int)(age * 12f) % frames.Length];
-            float s = 1f + 0.06f * Mathf.Sin(age * 20f);
-            transform.localScale = new Vector3(s, s, 1f);
         }
     }
 }
