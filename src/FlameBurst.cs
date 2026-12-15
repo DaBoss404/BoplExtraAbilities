@@ -32,6 +32,7 @@ namespace BoplExtraAbilities
         {
             public StickyRoundedRectangle ground;
             public readonly Dictionary<long, int> owner = new Dictionary<long, int>();
+            public readonly Dictionary<long, Vec2> normal = new Dictionary<long, Vec2>(); // which way the surface faces there (platform's frame)
             public readonly List<long> order = new List<long>(); // first-slimed order, the same on every computer
         }
 
@@ -39,6 +40,7 @@ namespace BoplExtraAbilities
         {
             public StickyRoundedRectangle ground;
             public Vec2 local;
+            public Vec2 localNormal;
             public int owner;
             public int team;
         }
@@ -72,12 +74,12 @@ namespace BoplExtraAbilities
                 GroundTrail trail = TrailFor(ground);
                 // The trail is about as wide as the bopple.
                 Fix half = radius * (Fix)0.8f;
-                PaintAlong(trail, contact - tangent * half, contact + tangent * half, p.Id);
+                PaintAlong(trail, contact - tangent * half, contact + tangent * half, p.Id, localNormal);
                 // Fill the gap since last tick, if they moved fast.
                 if (lastGround.TryGetValue(sc, out StickyRoundedRectangle g) && g == ground && lastContact.TryGetValue(sc, out Vec2 before)
                     && Vec2.SqrMagnitude(contact - before) < (Fix)36L)
                 {
-                    PaintAlong(trail, before, contact, p.Id);
+                    PaintAlong(trail, before, contact, p.Id, localNormal);
                 }
                 lastGround[sc] = ground;
                 lastContact[sc] = contact;
@@ -102,7 +104,7 @@ namespace BoplExtraAbilities
             return t;
         }
 
-        private static void PaintAlong(GroundTrail trail, Vec2 from, Vec2 to, int playerId)
+        private static void PaintAlong(GroundTrail trail, Vec2 from, Vec2 to, int playerId, Vec2 localNormal)
         {
             Fix length = Vec2.Distance(from, to);
             int steps = (int)(long)Fix.Floor(length / CellSize) + 1;
@@ -113,6 +115,7 @@ namespace BoplExtraAbilities
                 long key = Key(at);
                 if (!trail.owner.ContainsKey(key)) trail.order.Add(key);
                 trail.owner[key] = playerId;
+                trail.normal[key] = localNormal;
             }
         }
 
@@ -164,7 +167,7 @@ namespace BoplExtraAbilities
                 foreach (long key in t.order)
                 {
                     if (t.owner[key] != casterId) continue;
-                    var b = new Burning { ground = t.ground, local = CellCentre(key), owner = casterId, team = caster.Team };
+                    var b = new Burning { ground = t.ground, local = CellCentre(key), localNormal = t.normal[key], owner = casterId, team = caster.Team };
                     burning.Add(b);
                     visuals.Add(b);
                 }
@@ -363,6 +366,7 @@ namespace BoplExtraAbilities
             public SpriteRenderer ren;
             public StickyRoundedRectangle ground;
             public Vec2 local;
+            public Vector2 localNormal; // which way is "out of the platform" here, in the platform's own frame
             public float phase;
         }
 
@@ -399,7 +403,11 @@ namespace BoplExtraAbilities
                 var ren = f.AddComponent<SpriteRenderer>();
                 ren.sprite = frames[v.flames.Count % frames.Length];
                 ren.sortingOrder = 45;
-                v.flames.Add(new Flame { ren = ren, ground = c.ground, local = c.local, phase = v.flames.Count * 0.37f });
+                // Point the flame straight out of the surface: up on top, down underneath,
+                // sideways on the sides, and in between on the rounded corners.
+                var localNormal = new Vector2((float)c.localNormal.x, (float)c.localNormal.y);
+                if (localNormal.sqrMagnitude < 0.01f) localNormal = Vector2.up;
+                v.flames.Add(new Flame { ren = ren, ground = c.ground, local = c.local, localNormal = localNormal.normalized, phase = v.flames.Count * 0.37f });
             }
             v.Place(0f);
         }
@@ -431,8 +439,15 @@ namespace BoplExtraAbilities
                 Vec2 w = FlameBurst.ToWorld(f.ground, f.local);
                 float wobble = 1f + 0.12f * Mathf.Sin((t + f.phase) * 22f);
                 float s = grow * shrink * wobble;
-                // Standing on the trail, base at the surface.
-                f.ren.transform.position = new Vector3((float)w.x, (float)w.y + FlameSize * 0.42f * s, 0f);
+                // Base on the trail, pointing out of the surface (follows the platform if it turns).
+                BoplBody gb = f.ground.groundBody;
+                Vector2 right = new Vector2((float)gb.right.x, (float)gb.right.y);
+                Vector2 up = new Vector2((float)gb.up.x, (float)gb.up.y);
+                Vector2 n = (right * f.localNormal.x + up * f.localNormal.y).normalized;
+                if (n.sqrMagnitude < 0.01f) n = Vector2.up;
+                Vector2 at = new Vector2((float)w.x, (float)w.y) + n * (FlameSize * 0.42f * s);
+                f.ren.transform.position = new Vector3(at.x, at.y, 0f);
+                f.ren.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(n.y, n.x) * Mathf.Rad2Deg - 90f);
                 f.ren.transform.localScale = new Vector3(s, s, 1f);
                 f.ren.sprite = frames[(int)((t + f.phase) * 12f) % frames.Length];
             }
