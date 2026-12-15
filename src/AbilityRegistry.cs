@@ -359,6 +359,9 @@ namespace BoplExtraAbilities
             if (BlackHoleCaster != null && BlackHoleCaster.animData != null)
             {
                 spell.animData = BlackHoleCaster.animData;
+                // Its cast sound is the clap.
+                if (!string.IsNullOrEmpty(BlackHoleCaster.soundEffectOnCast)) spell.soundEffectOnCast = BlackHoleCaster.soundEffectOnCast;
+                Plugin.Log.LogInfo($"Incinerate's clap sound: '{spell.soundEffectOnCast}'.");
                 Plugin.Log.LogInfo("Incinerate uses the Black Hole ability's clap animation.");
             }
             else Plugin.Log.LogInfo("Black Hole ability not found: Incinerate keeps Time Stop's animation.");

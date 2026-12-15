@@ -317,21 +317,73 @@ namespace BoplExtraAbilities
             }
         }
 
-        /// <summary>The Incinerate icon: a bopple whose right half is crumbling into ash and embers.</summary>
+        private static float Ellipse(float x, float y, float cx, float cy, float rx, float ry)
+        {
+            float dx = (x - cx) / rx, dy = (y - cy) / ry;
+            return (Mathf.Sqrt(dx * dx + dy * dy) - 1f) * Mathf.Min(rx, ry);
+        }
+
+        /// <summary>Smoothly joins two shapes (k = how round the join is).</summary>
+        private static float SmoothMin(float a, float b, float k)
+        {
+            float h = Mathf.Max(k - Mathf.Abs(a - b), 0f) / k;
+            return Mathf.Min(a, b) - h * h * k * 0.25f;
+        }
+
+        // A pink bopple: round head, wobbly slime bottom, two big googly eyes and a little mouth.
+        private static readonly Color BopplePink = new Color(1.00f, 0.66f, 0.80f);
+        private static readonly Color BopplePinkLight = new Color(1.00f, 0.80f, 0.89f);
+        private static readonly Color BoppleLine = new Color(0.55f, 0.22f, 0.38f);
+        private static readonly Vector3[] BoppleEyes = { new Vector3(-0.30f, 0.26f, 0.24f), new Vector3(0.30f, 0.28f, 0.29f) };
+
+        private static float BoppleBody(float x, float y)
+        {
+            float head = Ellipse(x, y, 0f, 0.02f, 0.74f, 0.58f);
+            float wavy = y + 0.045f * Mathf.Sin(x * 11f + 0.6f);
+            float bottom = RoundBox(x, wavy, 0f, -0.42f, 0.86f, 0.2f, 0.18f);
+            return SmoothMin(head, bottom, 0.25f);
+        }
+
+        /// <summary>The bopple's whole outline, eyes included.</summary>
+        private static float BoppleSolid(float x, float y)
+        {
+            float d = BoppleBody(x, y);
+            foreach (Vector3 e in BoppleEyes) d = Mathf.Min(d, Circle(x, y, e.x, e.y, e.z + 0.05f));
+            return d;
+        }
+
+        private static Color Bopple(float x, float y)
+        {
+            Color c = Clear;
+            float body = BoppleBody(x, y);
+            c = Over(c, BoppleLine, Cover(BoppleSolid(x, y) - 0.055f));
+            c = Over(c, BopplePink, Cover(body));
+            c = Over(c, BopplePinkLight, Cover(Ellipse(x, y, -0.05f, 0.38f, 0.45f, 0.18f)) * 0.5f * Cover(body));
+            foreach (Vector3 e in BoppleEyes)
+            {
+                c = Over(c, BoppleLine, Cover(Circle(x, y, e.x, e.y, e.z + 0.045f)));
+                c = Over(c, Color.white, Cover(Circle(x, y, e.x, e.y, e.z)));
+                c = Over(c, new Color(0.12f, 0.10f, 0.14f), Cover(Circle(x, y, e.x - e.z * 0.32f, e.y + e.z * 0.30f, e.z * 0.40f)));
+                c = Over(c, Color.white, Cover(Circle(x, y, e.x - e.z * 0.42f, e.y + e.z * 0.42f, e.z * 0.11f)));
+            }
+            float mouth = Ellipse(x, y, 0f, -0.08f, 0.11f, 0.085f);
+            c = Over(c, new Color(0.30f, 0.08f, 0.15f), Cover(mouth));
+            c = Over(c, new Color(0.95f, 0.45f, 0.55f), Cover(Mathf.Max(mouth, Ellipse(x, y, 0f, -0.15f, 0.08f, 0.05f))));
+            return c;
+        }
+
+        /// <summary>The Incinerate icon: a bopple whose left half is crumbling into ash and embers.</summary>
         private static Color IncinerateIcon(float x, float y)
         {
-            Color body = new Color(0.42f, 0.80f, 1.00f);
-            Color outline = new Color(0.07f, 0.10f, 0.22f);
             Color ash = new Color(0.30f, 0.27f, 0.27f);
             Color ember = new Color(1.00f, 0.55f, 0.12f);
 
             // The ragged line where the bopple is burning away.
-            float Cut(float yy) => 0.02f + 0.07f * Mathf.Sin(yy * 9f + 0.5f) + 0.035f * Mathf.Sin(yy * 23f);
-            float Shape(float xx, float yy) => RoundBox(xx, yy, 0f, -0.18f, 0.70f, 0.55f, 0.52f);
+            float Cut(float yy) => -0.10f + 0.07f * Mathf.Sin(yy * 9f + 0.5f) + 0.035f * Mathf.Sin(yy * 23f);
 
             Color c = Clear;
 
-            // Ash grains blowing up and to the right from the missing half.
+            // Ash grains blowing up and to the left from the missing half.
             const float g = 0.09f;
             int gx = Mathf.FloorToInt(x / g), gy = Mathf.FloorToInt(y / g);
             for (int ox = -1; ox <= 1; ox++)
@@ -340,34 +392,29 @@ namespace BoplExtraAbilities
                     int cx = gx + ox, cy = gy + oy;
                     float px = (cx + 0.5f) * g + (Hash(cx, cy, 1) - 0.5f) * g * 0.6f;
                     float py = (cy + 0.5f) * g + (Hash(cx, cy, 2) - 0.5f) * g * 0.6f;
-                    float past = px - Cut(py);
+                    float past = Cut(py) - px;
                     if (past <= 0f) continue;
                     // Where the grain came from on the bopple before it drifted.
-                    float drift = past * 0.55f;
-                    if (Shape(px - drift, py - drift * 0.7f) > 0f) continue;
+                    float drift = past * 0.4f;
+                    if (BoppleSolid(px + drift, py - drift * 0.7f) > 0f) continue;
                     if (Hash(cx, cy, 3) > 0.85f - past * 0.75f) continue;
                     float r = g * (0.27f + 0.2f * Hash(cx, cy, 4)) * Mathf.Clamp01(1.2f - past);
                     bool isEmber = Hash(cx, cy, 5) < 0.3f;
                     c = Over(c, isEmber ? ember : ash, Cover(Circle(x, y, px, py, r)));
                 }
 
-            // The half that's still there.
+            // The half that's still there, charred towards the edge.
             float cut = Cut(y);
-            float left = Mathf.Max(Shape(x, y), x - cut);
-            c = Over(c, outline, Cover(left - 0.06f));
-            c = Over(c, body, Cover(left));
-            if (left < 0.01f)
+            float keep = Cover(cut - x);
+            Color b = Bopple(x, y);
+            if (b.a > 0f && keep > 0f)
             {
-                // Charred towards the edge, with a glowing line right at it.
-                float burnt = Mathf.Clamp01(1f - (cut - x) / 0.2f);
-                c = Over(c, ash, burnt * burnt * 0.85f * Cover(left));
-                c = Over(c, ember, Cover(Mathf.Max(Shape(x, y), Mathf.Abs(x - cut) - 0.03f)));
+                float burnt = Mathf.Clamp01(1f - (x - cut) / 0.2f);
+                b = Over(b, ash, burnt * burnt * 0.8f * b.a * (BoppleBody(x, y) < 0f ? 1f : 0.3f));
+                c = Over(c, new Color(b.r, b.g, b.b, 1f), b.a * keep);
             }
-
-            // One eye left, with a shine.
-            float ex = (x + 0.30f) / 0.11f, ey = (y + 0.08f) / 0.16f;
-            c = Over(c, Void, Cover((Mathf.Sqrt(ex * ex + ey * ey) - 1f) * 0.11f));
-            c = Over(c, Color.white, Cover(Circle(x, y, -0.33f, -0.02f, 0.04f)));
+            // A glowing line right at the burning edge.
+            if (BoppleSolid(x, y) < 0f) c = Over(c, ember, Cover(Mathf.Abs(x - cut) - 0.03f));
             return c;
         }
 

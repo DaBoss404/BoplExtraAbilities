@@ -30,7 +30,7 @@ Charge up, clap, and wipe out the map.
 
 - It has a long charge-up: **22 seconds** from the start of the round.
 - Use it like Time Stop, with its **purple and orange glow**: hold the button for **5 seconds** (let go too early and it's cancelled). You float in place while it charges.
-- When it's ready, you **clap**, just like when you put down a Black Hole. Then **every other bopple on the map crumbles away** into ash and embers. Your teammates are spared, and so is anyone who is a **Rock** (or Invincible) at that moment.
+- When it's ready, you **clap**, with the same animation and sound as putting down a Black Hole (but no black hole appears). Then **every other bopple on the map crumbles away** into ash and embers. Your teammates are spared, and so is anyone who is a **Rock** (or Invincible) at that moment.
 - On the end-of-round screen, bopples that were incinerated are shown **half crumbled away**.
 
 ## Invincible ⭐
