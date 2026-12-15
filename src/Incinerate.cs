@@ -9,8 +9,8 @@ namespace BoplExtraAbilities
     /// <summary>
     /// Incinerate.
     /// - It has a long charge-up (it starts empty each round).
-    /// - Use it like Time Stop (with its purple and orange glow): hold the button while you spin
-    ///   around faster and faster.
+    /// - Use it like Time Stop (with its purple and orange glow): hold the button while you turn
+    ///   around on the spot, faster and faster.
     /// - When it's ready, your hands clap together around a black hole, and every other bopple on
     ///   the map (except your teammates, and anyone who is a rock) crumbles away.
     /// - Bopples incinerated this way show up half crumbled on the end-of-round screen.
@@ -116,165 +116,160 @@ namespace BoplExtraAbilities
     // ------------------------------------------------------------------ visuals
 
     /// <summary>
-    /// How Incinerate looks: instead of floating still, your bopple spins around, faster and faster
-    /// as it charges. Then two hands in your colour clap together and a black hole pops out
-    /// between them. Visual only.
+    /// How Incinerate looks: while it charges, your bopple turns around on the spot, faster and
+    /// faster: facing you, then side-on, then facing away, then the other side, then back to you.
+    /// The clap at the end is the game's own Black Hole clap animation. Visual only.
     /// </summary>
     public class IncinerateVisual : MonoBehaviour
     {
-        internal static Sprite Hand, Hole;
+        /// <summary>Turns per second at the start and at the end of the charge.</summary>
+        private const float SlowTurns = 0.6f, FastTurns = 2.6f;
 
-        /// <summary>How long the hands take to come together.</summary>
-        private const float ClapSeconds = 0.2f;
-
-        private SpriteRenderer main, spinner, left, right;
+        private SpriteRenderer main, turner;
         private CastSpell spell;
-        private Ability ability;
-        private float spin, clapAge = -1f;
-        private bool popped;
+        private float angle; // 0 = facing you, 180 = facing away
 
         private void Awake()
         {
             main = GetComponent<SpriteRenderer>();
             spell = GetComponent<CastSpell>();
-            ability = GetComponent<Ability>();
-            spinner = Child("Spinner");
-            left = Child("LeftHand");
-            right = Child("RightHand");
-            left.flipX = true;
-        }
-
-        private SpriteRenderer Child(string name)
-        {
-            var go = new GameObject(name);
+            var go = new GameObject("Turner");
             go.transform.SetParent(transform, false);
-            return go.AddComponent<SpriteRenderer>();
+            turner = go.AddComponent<SpriteRenderer>();
         }
 
-        private void OnEnable()
-        {
-            spin = 0f;
-            clapAge = -1f;
-            popped = false;
-        }
+        private void OnEnable() => angle = 0f;
 
         private void LateUpdate()
         {
             if (main == null || spell == null) return;
-            float dt = Time.deltaTime;
 
-            // The spinning copy of the bopple (the game keeps animating the hidden original).
-            main.enabled = false;
-            spinner.sprite = main.sprite;
-            spinner.sharedMaterial = main.sharedMaterial;
-            spinner.color = main.color;
-            spinner.flipX = main.flipX;
-            spinner.flipY = main.flipY;
-            spinner.sortingLayerID = main.sortingLayerID;
-            spinner.sortingOrder = main.sortingOrder;
+            // During the clap (and when it's done) the game's own animation shows as normal.
+            if (spell.isCastingSpell || main.sprite == null)
+            {
+                angle = 0f;
+                main.enabled = true;
+                turner.enabled = false;
+                return;
+            }
 
             float castTime = Mathf.Max(0.1f, (float)spell.castTime);
             float charge = Mathf.Clamp01((float)spell.timeSinceActivation / castTime);
-            bool clapping = spell.isCastingSpell;
-            if (!clapping)
-            {
-                spin += Mathf.Lerp(300f, 1700f, charge * charge) * dt;
-                clapAge = -1f;
-                popped = false;
-            }
-            else
-            {
-                // Stop spinning, landing upright, for the clap.
-                spin = Mathf.MoveTowards(spin, Mathf.Ceil(spin / 360f) * 360f, 3000f * dt);
-                if (clapAge < 0f) clapAge = 0f;
-                clapAge += dt;
-            }
-            spinner.transform.localRotation = Quaternion.Euler(0f, 0f, -spin);
+            angle = Mathf.Repeat(angle + Mathf.Lerp(SlowTurns, FastTurns, charge * charge) * 360f * Time.deltaTime, 360f);
 
-            // The hands.
-            float size = main.sprite != null ? Mathf.Max(0.5f, main.sprite.bounds.size.x) : 1.5f;
-            bool showHands = clapping && Hand != null;
-            left.enabled = right.enabled = showHands;
-            if (!showHands) return;
-
-            Color colour = Color.white;
-            if (ability != null)
-            {
-                Material m = ability.GetPlayerInfo().playerMaterial;
-                if (m != null && m.HasProperty(BoppleColors.MainColour)) colour = m.GetColor(BoppleColors.MainColour);
-            }
-            float t = Mathf.Clamp01(clapAge / ClapSeconds);
-            float ease = t * t;
-            float apart = Mathf.Lerp(1.6f, 0.32f, ease) * size;
-            float shake = t >= 1f ? Mathf.Sin(clapAge * 90f) * 0.04f * size : 0f;
-            float height = 0.25f * size;
-            float tilt = Mathf.Lerp(35f, 8f, ease);
-            colour.a = Mathf.Clamp01(clapAge / 0.08f);
-            foreach (SpriteRenderer h in new[] { left, right })
-            {
-                h.sprite = Hand;
-                h.color = colour;
-                h.sortingLayerID = main.sortingLayerID;
-                h.sortingOrder = main.sortingOrder + 2;
-                h.transform.localScale = Vector3.one * size * 0.75f;
-            }
-            left.transform.localPosition = new Vector3(-apart + shake, height, 0f);
-            right.transform.localPosition = new Vector3(apart - shake, height, 0f);
-            left.transform.localRotation = Quaternion.Euler(0f, 0f, -tilt);
-            right.transform.localRotation = Quaternion.Euler(0f, 0f, tilt);
-
-            if (t >= 1f && !popped)
-            {
-                popped = true;
-                ClapHole.Spawn(transform.position + new Vector3(0f, height, 0f), size, main.sortingLayerID, main.sortingOrder + 1);
-                AudioManager.Get()?.Play("blackholeNoClap");
-            }
+            float cos = Mathf.Cos(angle * Mathf.Deg2Rad);
+            bool away = cos < 0f;
+            main.enabled = false;
+            turner.enabled = true;
+            turner.sprite = away ? BackView.Of(main.sprite) : main.sprite;
+            turner.sharedMaterial = main.sharedMaterial;
+            turner.color = main.color;
+            // Turning: it gets thin when side-on, and is mirrored on the second half of the turn.
+            turner.flipX = main.flipX ^ (angle >= 180f);
+            turner.flipY = main.flipY;
+            turner.sortingLayerID = main.sortingLayerID;
+            turner.sortingOrder = main.sortingOrder;
+            turner.transform.localScale = new Vector3(Mathf.Max(0.06f, Mathf.Abs(cos)), 1f, 1f);
+            turner.transform.localRotation = Quaternion.identity;
         }
 
         private void OnDisable()
         {
             if (main != null) main.enabled = true;
-            if (left != null) left.enabled = false;
-            if (right != null) right.enabled = false;
+            if (turner != null) turner.enabled = false;
         }
     }
 
-    /// <summary>The black hole between the clapping hands: it bursts out big, then collapses. Visual only.</summary>
-    public class ClapHole : MonoBehaviour
+    /// <summary>
+    /// The back of a bopple: a copy of its picture with the face (everything inside the outline)
+    /// filled in with its body colour, so no eyes show when it faces away. Visual only.
+    /// </summary>
+    internal static class BackView
     {
-        private const float Seconds = 0.7f;
-        private SpriteRenderer ren;
-        private float age, size;
+        private static readonly Dictionary<Sprite, Sprite> cache = new Dictionary<Sprite, Sprite>();
 
-        public static void Spawn(Vector3 position, float boppleSize, int layer, int order)
+        public static Sprite Of(Sprite front)
         {
-            if (IncinerateVisual.Hole == null) return;
-            var go = new GameObject("IncinerateClapHole");
-            go.transform.position = position;
-            var v = go.AddComponent<ClapHole>();
-            v.size = boppleSize;
-            v.ren = go.AddComponent<SpriteRenderer>();
-            v.ren.sprite = IncinerateVisual.Hole;
-            v.ren.sortingLayerID = layer;
-            v.ren.sortingOrder = order;
-            go.transform.localScale = Vector3.zero;
+            if (front == null) return null;
+            if (cache.TryGetValue(front, out Sprite back)) return back ?? front;
+            try { back = Make(front); }
+            catch (System.Exception e)
+            {
+                AbilityRegistry.LogOnce("backView", "Could not make the bopple's back view: " + e.Message);
+                back = null;
+            }
+            cache[front] = back;
+            return back ?? front;
         }
 
-        private void Update()
+        private static Sprite Make(Sprite source)
         {
-            age += Time.deltaTime;
-            float t = age / Seconds;
-            if (t >= 1f)
+            Rect r = source.textureRect;
+            int w = Mathf.RoundToInt(r.width), h = Mathf.RoundToInt(r.height);
+            if (w <= 2 || h <= 2) return null;
+
+            // The game's pictures can't be read directly, so copy them through the graphics card.
+            Texture src = source.texture;
+            RenderTexture rt = RenderTexture.GetTemporary(src.width, src.height, 0, RenderTextureFormat.ARGB32);
+            RenderTexture previous = RenderTexture.active;
+            Graphics.Blit(src, rt);
+            RenderTexture.active = rt;
+            var copy = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            copy.ReadPixels(new Rect(r.x, r.y, w, h), 0, 0);
+            copy.Apply();
+            RenderTexture.active = previous;
+            RenderTexture.ReleaseTemporary(rt);
+
+            Color32[] px = copy.GetPixels32();
+
+            // How far each pixel is from the outside (in pixels, up to a limit).
+            int border = Mathf.Max(2, Mathf.RoundToInt(Mathf.Min(w, h) * 0.09f));
+            var depth = new int[w * h];
+            for (int i = 0; i < px.Length; i++) depth[i] = px[i].a > 200 ? border : 0;
+            for (int pass = 0; pass < border; pass++)
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        int i = y * w + x;
+                        if (depth[i] == 0) continue;
+                        int m = depth[i];
+                        if (x == 0 || y == 0 || x == w - 1 || y == h - 1) m = 0;
+                        else
+                        {
+                            m = Mathf.Min(m, depth[i - 1] + 1);
+                            m = Mathf.Min(m, depth[i + 1] + 1);
+                            m = Mathf.Min(m, depth[i - w] + 1);
+                            m = Mathf.Min(m, depth[i + w] + 1);
+                        }
+                        depth[i] = m;
+                    }
+
+            // The body colour: the most common colour inside the outline.
+            var counts = new Dictionary<int, int>();
+            var sample = new Dictionary<int, Color32>();
+            for (int i = 0; i < px.Length; i++)
             {
-                Destroy(gameObject);
-                return;
+                if (depth[i] < border) continue;
+                Color32 c = px[i];
+                int key = (c.r >> 3) << 10 | (c.g >> 3) << 5 | (c.b >> 3);
+                counts.TryGetValue(key, out int n);
+                counts[key] = n + 1;
+                if (n == 0) sample[key] = c;
             }
-            // Burst out (to about 3 bopples wide), wobble, then get sucked away to nothing.
-            float s = t < 0.2f ? Mathf.SmoothStep(0f, 3f, t / 0.2f)
-                    : t < 0.65f ? 3f + 0.25f * Mathf.Sin((t - 0.2f) * 40f)
-                    : Mathf.Lerp(3f, 0f, Mathf.SmoothStep(0f, 1f, (t - 0.65f) / 0.35f));
-            transform.localScale = Vector3.one * s * size;
-            transform.localRotation = Quaternion.Euler(0f, 0f, -age * 400f);
+            if (counts.Count == 0) return null;
+            int best = -1, bestN = -1;
+            foreach (var kv in counts) if (kv.Value > bestN) { best = kv.Key; bestN = kv.Value; }
+            Color32 body = sample[best];
+
+            // Fill the inside with the body colour (keep the outline and the edge shading).
+            for (int i = 0; i < px.Length; i++)
+                if (depth[i] >= border) px[i] = new Color32(body.r, body.g, body.b, px[i].a);
+            copy.SetPixels32(px);
+            copy.Apply();
+            copy.filterMode = src.filterMode;
+
+            Vector2 pivot = new Vector2(source.pivot.x / source.rect.width, source.pivot.y / source.rect.height);
+            return Sprite.Create(copy, new Rect(0, 0, w, h), pivot, source.pixelsPerUnit);
         }
     }
 

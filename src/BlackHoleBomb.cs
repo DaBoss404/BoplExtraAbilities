@@ -133,8 +133,8 @@ namespace BoplExtraAbilities
             var life = holeObj.AddComponent<BlackHoleBombLifetime>();
             life.hole = hole;
             life.lifetime = seconds;
-            hole.playerForce *= PlayerPullMultiplier;
-            hole.SetMass(-hole.GetMass() * StartMassMultiplier);
+            // A gentle one: normal strength, just pushing instead of pulling.
+            hole.SetMass(-hole.GetMass());
             AudioManager.Get()?.Play("spawnBlackHole");
         }
 

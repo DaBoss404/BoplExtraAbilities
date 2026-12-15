@@ -51,6 +51,9 @@ namespace BoplExtraAbilities
         /// <summary>Prefab of the game's real black hole (taken from the vanilla Black Hole ability).</summary>
         internal static GameObject BlackHolePrefab;
 
+        /// <summary>The game's Black Hole ability (Incinerate borrows its clap animation).</summary>
+        internal static CastSpell BlackHoleCaster;
+
         /// <summary>Icon textures we created, so the cooldown indicator can treat them specially.</summary>
         internal static readonly HashSet<Texture> OurTextures = new HashSet<Texture>();
 
@@ -120,6 +123,7 @@ namespace BoplExtraAbilities
                     if (spell != null && spell.spell != null && spell.spell.GetComponent<BlackHole>() != null)
                     {
                         BlackHolePrefab = spell.spell;
+                        BlackHoleCaster = spell;
                     }
                 }
             }
@@ -349,10 +353,16 @@ namespace BoplExtraAbilities
             spell.soundEffectOnCast = "spawnBlackHole";
             spell.castTime = IncinerateChargeSeconds;
 
-            IncinerateVisual.Hand = IconPainter.PaintHand(1f);
-            IncinerateVisual.Hole = IconPainter.PaintBlackHole(1f);
-            OurTextures.Add(IncinerateVisual.Hand.texture);
-            OurTextures.Add(IncinerateVisual.Hole.texture);
+            // Use the Black Hole ability's animations, so at the end you clap like when you put
+            // down a black hole.
+            if (BlackHoleCaster != null && BlackHoleCaster.animData != null)
+            {
+                spell.animData = BlackHoleCaster.animData;
+                if (!string.IsNullOrEmpty(BlackHoleCaster.soundEffectOnCast)) spell.soundEffectOnCast = BlackHoleCaster.soundEffectOnCast;
+                Plugin.Log.LogInfo("Incinerate uses the Black Hole ability's clap animation.");
+            }
+            else Plugin.Log.LogInfo("Black Hole ability not found: Incinerate keeps Time Stop's animation.");
+
             incinerate.AddComponent<IncinerateVisual>();
             Plugin.Log.LogInfo($"Incinerate is based on '{baseName}'.");
             return new NamedSprite(IncinerateName, icon, incinerate, true);

@@ -319,19 +319,6 @@ namespace BoplExtraAbilities
             return d;
         }
 
-        /// <summary>A white open hand with a dark outline (tinted in the bopple's colour in the game).</summary>
-        public static Sprite PaintHand(float worldSize)
-            => PaintSquare((u, v) =>
-            {
-                float d = HandDistance(u * 1.05f, v * 1.05f + 0.03f);
-                Color c = Over(Clear, new Color(0.15f, 0.12f, 0.2f), Cover(d - 0.06f));
-                return Over(c, Color.white, Cover(d));
-            }, "Hand", Size / Mathf.Max(0.1f, worldSize));
-
-        /// <summary>A black hole: a black centre with a glowing orange and purple edge.</summary>
-        public static Sprite PaintBlackHole(float worldSize)
-            => PaintSquare((u, v) => BlackHoleDisc(u, v, 1f), "BlackHole", Size / Mathf.Max(0.1f, worldSize));
-
         private static Color BlackHoleDisc(float x, float y, float size)
         {
             float r = Mathf.Sqrt(x * x + y * y) / size;
