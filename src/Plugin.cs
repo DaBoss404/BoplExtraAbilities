@@ -14,7 +14,7 @@ namespace BoplExtraAbilities
     {
         public const string Guid = "com.daboss404.boplextraabilities";
         public const string Name = "Bopl Extra Abilities";
-        public const string Version = "1.5.7";
+        public const string Version = "1.6.0";
 
         internal static ManualLogSource Log;
 
@@ -39,10 +39,13 @@ namespace BoplExtraAbilities
                 }
             }
             Log.LogInfo($"Patches switched on: {ok}, failed: {bad}.");
-            Log.LogInfo($"{Name} {Version} loaded: 7 abilities and the colour picker.");
+            Log.LogInfo($"{Name} {Version} loaded: 7 abilities, the colour picker and the soundboard (press F8).");
 
             // The game may already have created its ability list before we loaded.
             ListHookHelper.TryNow();
+
+            try { Soundboard.Ensure(); }
+            catch (System.Exception e) { Log.LogError("The soundboard couldn't start: " + e); }
         }
     }
 }

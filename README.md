@@ -62,6 +62,16 @@ On the character select screen, **click your bopple** to open the colour picker.
 - Using the arrows to switch to another colour puts things back to normal.
 - Online, your friends see your colour too, as long as they also have this mod.
 
+## Soundboard 🔊
+Play your own sounds during the game.
+
+- Press **F8** to open the soundboard window (you can change this key in the window).
+- Click **Add Sound** and pick an **MP3** file. Anything that isn't an MP3 says **"File not compatible"**.
+- You can load up to **5 sounds**. Each one has a **key** that plays it: click its key button, then press any key on the keyboard or button on a controller (Esc = no key). They start as **F1 to F5**.
+- There's a volume slider, a Play button for each sound, **Remove**, and **Stop all sounds**. The game's own volume settings also apply.
+- Your sounds and keys are saved, so they're still there next time. The MP3s are copied into `BepInEx\config\BoplExtraAbilities_Sounds`.
+- Sounds only play on **your** computer: online friends don't hear them.
+
 ## Ability picker
 The ability picker gets a **scroll bar** so the extra abilities fit. Grab it with the mouse and drag, click the bar to jump, use the mouse wheel, or just move the selection and it follows.
 
@@ -133,6 +143,7 @@ Rebuild after changing anything. If you play online, everyone needs the rebuilt 
 - `Incinerate.cs` does the wipe-out and draws the ash.
 - `HoleRegistry.cs` keeps a list of the black and white holes so the Gravity Gun can flip them.
 - `StatusAbilities.cs` runs Invincible and the Speed Up / Slow Down effects.
+- `Soundboard.cs` is the soundboard: the window, the Windows file picker, loading MP3s, and the keys.
 - `FlameBurst.cs` keeps track of everyone's slime trail (in the synced simulation, so it's the same for everyone online) and sets it alight.
 - `ColorPicker.cs` is the colour picker, and `BoppleColors.cs` applies the colours and shares them with your friends through the Steam lobby. They only change how things look, never the game itself.
 - `IconBackground.cs` draws the round team-colour circle behind the mod's icons.
