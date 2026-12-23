@@ -114,7 +114,8 @@ namespace BoplExtraAbilities
                 return;
             }
 
-            if (WasPressed(openKey.Value)) open = !open;
+            // F8 (or your chosen key) opens it; F10 always does too, in case F8 is a media key.
+            if (WasPressed(openKey.Value) || (Keyboard.current != null && Keyboard.current.f10Key.wasPressedThisFrame)) open = !open;
             for (int i = 0; i < Slots; i++)
                 if (clips[i] != null && WasPressed(keys[i].Value)) Play(i);
         }
@@ -374,7 +375,17 @@ namespace BoplExtraAbilities
 
         private void OnGUI()
         {
-            if (!open) return;
+            if (!open)
+            {
+                // In the menus, a small button in the corner opens the soundboard.
+                if (InMenus())
+                {
+                    GUI.matrix = Matrix4x4.identity;
+                    float s = Mathf.Max(1f, Screen.height / 720f);
+                    if (GUI.Button(new Rect(Screen.width - 150 * s - 10, 10, 150 * s, 32 * s), "Soundboard (F8)")) open = true;
+                }
+                return;
+            }
             if (title == null)
             {
                 title = new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold };
@@ -442,6 +453,11 @@ namespace BoplExtraAbilities
                 GUILayout.Label(message, messageIsError ? red : green);
 
             GUI.DragWindow(new Rect(0, 0, 10000, 24));
+        }
+
+        private static bool InMenus()
+        {
+            try { return GameSession.inMenus; } catch { return true; }
         }
 
         // ------------------------------------------------------------ Windows file picker

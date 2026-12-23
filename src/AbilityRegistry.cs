@@ -52,7 +52,7 @@ namespace BoplExtraAbilities
         internal static GameObject BlackHolePrefab;
 
         /// <summary>The game's Black Hole ability (Incinerate borrows its clap animation).</summary>
-        internal static CastSpell BlackHoleCaster;
+        internal static BlackHoleClap BlackHoleClapper;
 
         /// <summary>Icon textures we created, so the cooldown indicator can treat them specially.</summary>
         internal static readonly HashSet<Texture> OurTextures = new HashSet<Texture>();
@@ -117,13 +117,17 @@ namespace BoplExtraAbilities
                     if (score > grenadeScore) { grenadeScore = score; grenadeEntry = s; }
                 }
 
+                if (BlackHoleClapper == null && go.GetComponent<BlackHoleClap>() != null)
+                {
+                    BlackHoleClapper = go.GetComponent<BlackHoleClap>();
+                    if (BlackHolePrefab == null && BlackHoleClapper.blackHolePrefab != null) BlackHolePrefab = BlackHoleClapper.blackHolePrefab.gameObject;
+                }
                 if (BlackHolePrefab == null)
                 {
                     CastSpell spell = go.GetComponent<CastSpell>();
                     if (spell != null && spell.spell != null && spell.spell.GetComponent<BlackHole>() != null)
                     {
                         BlackHolePrefab = spell.spell;
-                        BlackHoleCaster = spell;
                     }
                 }
             }
@@ -354,17 +358,32 @@ namespace BoplExtraAbilities
             spell.soundEffectOnCast = "lightning";
             spell.castTime = IncinerateChargeSeconds;
 
-            // Use the Black Hole ability's animations, so at the end you clap like when you put
-            // down a black hole.
-            if (BlackHoleCaster != null && BlackHoleCaster.animData != null)
+            // End with the Black Hole ability's clap (its "clap in the air" animation) instead of
+            // Time Stop's cast. No black hole: only the animation is borrowed.
+            try
             {
-                spell.animData = BlackHoleCaster.animData;
-                // Its cast sound is the clap.
-                if (!string.IsNullOrEmpty(BlackHoleCaster.soundEffectOnCast)) spell.soundEffectOnCast = BlackHoleCaster.soundEffectOnCast;
-                Plugin.Log.LogInfo($"Incinerate's clap sound: '{spell.soundEffectOnCast}'.");
-                Plugin.Log.LogInfo("Incinerate uses the Black Hole ability's clap animation.");
+                AnimationData clap = BlackHoleClapper != null ? BlackHoleClapper.animData : null;
+                AnimationData own = spell.animData;
+                if (clap != null && own != null && clap.spriteFrames.ContainsKey("enterAir") && clap.spriteFrames.ContainsKey("exitAir"))
+                {
+                    AnimationData mixed = ScriptableObject.CreateInstance<AnimationData>();
+                    mixed.name = "IncinerateAnimations";
+                    mixed.defaultFrameDuration = own.defaultFrameDuration;
+                    mixed.spriteFrames = new Dictionary<string, SpriteFrame[]>(own.spriteFrames);
+                    mixed.velocityFrames = new Dictionary<string, VelocityFrame[]>(own.velocityFrames);
+                    mixed.animation2DFrames = new Dictionary<string, Animation2DFrame[]>(own.animation2DFrames);
+                    mixed.spriteFrames["castSpell"] = clap.GetAnimation("enterAir");       // the clap
+                    mixed.spriteFrames["easeOutSpellCast"] = clap.GetAnimation("exitAir"); // and back
+                    Object.DontDestroyOnLoad(mixed);
+                    spell.animData = mixed;
+                    Plugin.Log.LogInfo("Incinerate ends with the Black Hole ability's clap.");
+                }
+                else Plugin.Log.LogInfo("Black Hole clap animation not found: Incinerate keeps Time Stop's animation.");
             }
-            else Plugin.Log.LogInfo("Black Hole ability not found: Incinerate keeps Time Stop's animation.");
+            catch (System.Exception e)
+            {
+                Plugin.Log.LogWarning("Couldn't borrow the Black Hole clap for Incinerate: " + e.Message);
+            }
 
             incinerate.AddComponent<QuietAuraExit>(); // no black bubble left behind at the end
             Plugin.Log.LogInfo($"Incinerate is based on '{baseName}'.");

@@ -30,7 +30,7 @@ Charge up, clap, and wipe out the map.
 
 - It has a long charge-up: **22 seconds** from the start of the round.
 - Use it like Time Stop, with its **purple and orange glow**: hold the button for **5 seconds** (let go too early and it's cancelled). You float in place while it charges.
-- When it's ready, you **clap**, with the same animation and sound as putting down a Black Hole (but no black hole appears). Then **every other bopple on the map crumbles away** into ash and embers. Your teammates are spared, and so is anyone who is a **Rock** (or Invincible) at that moment.
+- When it's ready, you **clap**, with the same clap animation as the Black Hole ability (but no black hole appears). Then **every other bopple on the map crumbles away** into ash and embers. Your teammates are spared, and so is anyone who is a **Rock** (or Invincible) at that moment.
 - On the end-of-round screen, bopples that were incinerated are shown **half crumbled away**.
 
 ## Invincible ⭐
@@ -65,7 +65,7 @@ On the character select screen, **click your bopple** to open the colour picker.
 ## Soundboard 🔊
 Play your own sounds during the game.
 
-- Press **F8** to open the soundboard window (you can change this key in the window).
+- Open it with the **Soundboard** button in the top-right corner of the menus, or press **F8** or **F10** at any time (you can change F8 in the window). On some laptops F8 is a volume key: hold **Fn** or use F10.
 - Click **Add Sound** and pick an **MP3** file. Anything that isn't an MP3 says **"File not compatible"**.
 - You can load up to **5 sounds**. Each one has a **key** that plays it: click its key button, then press any key on the keyboard or button on a controller (Esc = no key). They start as **F1 to F5**.
 - There's a volume slider, a Play button for each sound, **Remove**, and **Stop all sounds**. The game's own volume settings also apply.
