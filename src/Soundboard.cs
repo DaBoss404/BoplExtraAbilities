@@ -37,6 +37,19 @@ namespace BoplExtraAbilities
             instance = go.AddComponent<Soundboard>();
         }
 
+        internal static void SafeEnsure()
+        {
+            try { Ensure(); }
+            catch (Exception e) { AbilityRegistry.LogOnce("sbStart", "The soundboard couldn't start: " + e); }
+        }
+
+        private bool saidRunning, saidDrawing;
+
+        private void OnDestroy()
+        {
+            Plugin.Log.LogWarning("Soundboard was removed by the game; it will come back when a menu opens.");
+        }
+
         // ------------------------------------------------------------ saved settings
 
         private ConfigFile config;
@@ -92,6 +105,11 @@ namespace BoplExtraAbilities
 
         private void Update()
         {
+            if (!saidRunning)
+            {
+                saidRunning = true;
+                Plugin.Log.LogInfo($"Soundboard is running (keyboard found: {Keyboard.current != null}). Press F8 or F10, or click the Soundboard button.");
+            }
             if (pickerDone) FinishPicking();
             SoundboardNet.Tick(this);
 
@@ -115,7 +133,7 @@ namespace BoplExtraAbilities
             }
 
             // F8 (or your chosen key) opens it; F10 always does too, in case F8 is a media key.
-            if (WasPressed(openKey.Value) || (Keyboard.current != null && Keyboard.current.f10Key.wasPressedThisFrame)) open = !open;
+            if (WasPressed(openKey.Value) || (Keyboard.current != null && Keyboard.current.f10Key.wasPressedThisFrame) || LegacyOpenPressed()) open = !open;
             for (int i = 0; i < Slots; i++)
                 if (clips[i] != null && WasPressed(keys[i].Value)) Play(i);
         }
@@ -154,6 +172,15 @@ namespace BoplExtraAbilities
                     if (pad.TryGetChildControl<ButtonControl>(name) is ButtonControl b && b.wasPressedThisFrame) return true;
             }
             return false;
+        }
+
+        /// <summary>Backup for F8 / F10 through Unity's older keyboard input (if the newer one isn't working).</summary>
+        private bool legacyBroken;
+        private bool LegacyOpenPressed()
+        {
+            if (legacyBroken || Keyboard.current != null) return false;
+            try { return Input.GetKeyDown(KeyCode.F8) || Input.GetKeyDown(KeyCode.F10); }
+            catch { legacyBroken = true; return false; }
         }
 
         private static string KeyLabel(string binding)
@@ -375,6 +402,11 @@ namespace BoplExtraAbilities
 
         private void OnGUI()
         {
+            if (!saidDrawing)
+            {
+                saidDrawing = true;
+                Plugin.Log.LogInfo("Soundboard button is being drawn (top-right corner, in the menus).");
+            }
             if (!open)
             {
                 // In the menus, a small button in the corner opens the soundboard.
@@ -548,5 +580,30 @@ namespace BoplExtraAbilities
             t.IsBackground = true;
             t.Start();
         }
+    }
+}
+
+namespace BoplExtraAbilities
+{
+    /// <summary>Starts the soundboard once the game's menus are up (like the colour picker).</summary>
+    [HarmonyLib.HarmonyPatch(typeof(MainMenu), nameof(MainMenu.Start))]
+    internal static class Soundboard_MainMenu_Patch
+    {
+        [HarmonyLib.HarmonyPostfix]
+        private static void Postfix() => Soundboard.SafeEnsure();
+    }
+
+    [HarmonyLib.HarmonyPatch(typeof(CharacterSelectHandler), nameof(CharacterSelectHandler.Start))]
+    internal static class Soundboard_CharacterSelect_Patch
+    {
+        [HarmonyLib.HarmonyPostfix]
+        private static void Postfix() => Soundboard.SafeEnsure();
+    }
+
+    [HarmonyLib.HarmonyPatch(typeof(SelectColor), nameof(SelectColor.Awake))]
+    internal static class Soundboard_SelectColor_Patch
+    {
+        [HarmonyLib.HarmonyPostfix]
+        private static void Postfix() => Soundboard.SafeEnsure();
     }
 }

@@ -4,7 +4,7 @@
     <TargetFramework>net472</TargetFramework>
     <AssemblyName>BoplExtraAbilities</AssemblyName>
     <RootNamespace>BoplExtraAbilities</RootNamespace>
-    <Version>1.7.1</Version>
+    <Version>1.7.2</Version>
     <LangVersion>latest</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
@@ -60,6 +60,10 @@
     </Reference>
     <Reference Include="Facepunch.Steamworks.Win64">
       <HintPath>$(BoplManaged)\Facepunch.Steamworks.Win64.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.InputLegacyModule">
+      <HintPath>$(BoplManaged)\UnityEngine.InputLegacyModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="UnityEngine.AudioModule">

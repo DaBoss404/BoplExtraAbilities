@@ -14,7 +14,7 @@ namespace BoplExtraAbilities
     {
         public const string Guid = "com.daboss404.boplextraabilities";
         public const string Name = "Bopl Extra Abilities";
-        public const string Version = "1.7.1";
+        public const string Version = "1.7.2";
 
         internal static ManualLogSource Log;
 
@@ -44,8 +44,6 @@ namespace BoplExtraAbilities
             // The game may already have created its ability list before we loaded.
             ListHookHelper.TryNow();
 
-            try { Soundboard.Ensure(); }
-            catch (System.Exception e) { Log.LogError("The soundboard couldn't start: " + e); }
         }
     }
 }
