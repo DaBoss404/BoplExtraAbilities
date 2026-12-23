@@ -9,6 +9,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
 using UnityEngine.Networking;
+// (online sharing is in SoundboardNet.cs)
 
 namespace BoplExtraAbilities
 {
@@ -19,7 +20,7 @@ namespace BoplExtraAbilities
     ///
     /// Sounds are copied into BepInEx\config\BoplExtraAbilities_Sounds, and the names and keys
     /// are saved in BepInEx\config\BoplExtraAbilities.Soundboard.cfg, so they're still there
-    /// next time you play. Sounds play on this computer only (online players don't hear them).
+    /// next time you play. In an online lobby, friends hear your sounds too (see SoundboardNet.cs).
     /// Nothing here touches the game's simulation.
     /// </summary>
     public class Soundboard : MonoBehaviour
@@ -44,11 +45,19 @@ namespace BoplExtraAbilities
         private readonly ConfigEntry<string>[] keys = new ConfigEntry<string>[Slots];
         private ConfigEntry<string> openKey;
         private ConfigEntry<float> volume;
+        private ConfigEntry<bool> hearFriends;
+
+        /// <summary>Whether to play the sounds friends in your lobby play.</summary>
+        internal bool HearFriends => hearFriends.Value;
+
+        // Your sounds' files and fingerprints, for sharing with friends online.
+        private readonly byte[][] bytes = new byte[Slots][];
+        private readonly string[] fingerprints = new string[Slots];
 
         private readonly AudioClip[] clips = new AudioClip[Slots];
         private AudioSource player;
 
-        private static string SoundFolder => Path.Combine(Paths.ConfigPath, "BoplExtraAbilities_Sounds");
+        internal static string SoundFolder => Path.Combine(Paths.ConfigPath, "BoplExtraAbilities_Sounds");
 
         private void Awake()
         {
@@ -62,6 +71,7 @@ namespace BoplExtraAbilities
             }
             openKey = config.Bind("Soundboard", "OpenKey", "kb:F8", "Key that opens and closes the soundboard window.");
             volume = config.Bind("Soundboard", "Volume", 1f, "Soundboard volume, 0 to 1 (the game's own volume settings also apply).");
+            hearFriends = config.Bind("Soundboard", "HearFriends", true, "Play the sounds that friends in your online lobby play.");
 
             player = gameObject.AddComponent<AudioSource>();
             player.playOnAwake = false;
@@ -83,6 +93,7 @@ namespace BoplExtraAbilities
         private void Update()
         {
             if (pickerDone) FinishPicking();
+            SoundboardNet.Tick(this);
 
             if (waitingForKey != -2)
             {
@@ -154,14 +165,51 @@ namespace BoplExtraAbilities
 
         // ------------------------------------------------------------ playing
 
+        /// <summary>Plays one of your sounds, here and for friends in your lobby.</summary>
         private void Play(int slot)
         {
             AudioClip clip = clips[slot];
+            if (clip == null) return;
+            PlayClip(clip);
+            SoundboardNet.BroadcastPlay(fingerprints[slot]);
+        }
+
+        /// <summary>Plays a sound on this computer only.</summary>
+        internal void PlayClip(AudioClip clip)
+        {
             if (clip == null) return;
             float v = Mathf.Clamp01(volume.Value);
             AudioManager am = AudioManager.Get();
             if (am != null && am.settings != null) v *= am.currentMasterVolume * am.sfxVolume;
             player.PlayOneShot(clip, v);
+        }
+
+        /// <summary>A friend played a sound that's also one of ours.</summary>
+        internal void PlayOwn(string fingerprint)
+        {
+            for (int i = 0; i < Slots; i++) if (fingerprints[i] == fingerprint) { PlayClip(clips[i]); return; }
+        }
+
+        /// <summary>Fingerprints of our sounds that can be shared online.</summary>
+        internal System.Collections.Generic.List<string> SharedFingerprints()
+        {
+            var list = new System.Collections.Generic.List<string>();
+            for (int i = 0; i < Slots; i++)
+                if (clips[i] != null && fingerprints[i] != null && !list.Contains(fingerprints[i])) list.Add(fingerprints[i]);
+            return list;
+        }
+
+        /// <summary>The MP3 of one of our shareable sounds, or null.</summary>
+        internal byte[] SharedBytes(string fingerprint)
+        {
+            for (int i = 0; i < Slots; i++) if (fingerprints[i] == fingerprint && clips[i] != null) return bytes[i];
+            return null;
+        }
+
+        /// <summary>Loads a sound received from a friend.</summary>
+        internal void LoadReceived(string fingerprint, string path)
+        {
+            StartCoroutine(LoadClip(path, clip => SoundboardNet.Loaded(this, fingerprint, clip)));
         }
 
         // ------------------------------------------------------------ adding sounds
@@ -216,11 +264,38 @@ namespace BoplExtraAbilities
                 {
                     if (f.Read(head, 0, 3) < 3) return false;
                 }
-                bool id3 = head[0] == (byte)'I' && head[1] == (byte)'D' && head[2] == (byte)'3';
-                bool frame = head[0] == 0xFF && (head[1] & 0xE0) == 0xE0;
-                return id3 || frame;
+                return LooksLikeMp3(head);
             }
             catch { return false; }
+        }
+
+        internal static bool LooksLikeMp3(byte[] head)
+        {
+            if (head == null || head.Length < 3) return false;
+            bool id3 = head[0] == (byte)'I' && head[1] == (byte)'D' && head[2] == (byte)'3';
+            bool frame = head[0] == 0xFF && (head[1] & 0xE0) == 0xE0;
+            return id3 || frame;
+        }
+
+        /// <summary>Loads an MP3 file into a sound the game can play (null if it can't).</summary>
+        private IEnumerator LoadClip(string path, Action<AudioClip> done)
+        {
+            AudioClip clip = null;
+            if (File.Exists(path))
+            {
+                string uri = new Uri(path).AbsoluteUri;
+                using (UnityWebRequest req = UnityWebRequestMultimedia.GetAudioClip(uri, AudioType.MPEG))
+                {
+                    ((DownloadHandlerAudioClip)req.downloadHandler).streamAudio = false;
+                    yield return req.SendWebRequest();
+                    if (req.result == UnityWebRequest.Result.Success)
+                    {
+                        try { clip = DownloadHandlerAudioClip.GetContent(req); } catch { clip = null; }
+                    }
+                }
+                if (clip != null && clip.length <= 0f) clip = null;
+            }
+            done(clip);
         }
 
         private IEnumerator Load(int slot, string path, bool isNew, string storedName = null, string displayName = null)
@@ -230,34 +305,43 @@ namespace BoplExtraAbilities
                 if (!isNew) { files[slot].Value = ""; names[slot].Value = ""; }
                 yield break;
             }
-            string uri = new Uri(path).AbsoluteUri;
-            using (UnityWebRequest req = UnityWebRequestMultimedia.GetAudioClip(uri, AudioType.MPEG))
+            AudioClip clip = null;
+            yield return LoadClip(path, c => clip = c);
+            if (clip == null)
             {
-                ((DownloadHandlerAudioClip)req.downloadHandler).streamAudio = false;
-                yield return req.SendWebRequest();
-                AudioClip clip = null;
-                if (req.result == UnityWebRequest.Result.Success)
-                {
-                    try { clip = DownloadHandlerAudioClip.GetContent(req); } catch { clip = null; }
-                }
-                if (clip == null || clip.length <= 0f)
-                {
-                    if (isNew)
-                    {
-                        Say("File not compatible. That MP3 couldn't be played.", true);
-                        try { File.Delete(path); } catch { }
-                    }
-                    else Plugin.Log.LogWarning($"Soundboard: couldn't load '{path}'.");
-                    yield break;
-                }
-                clip.name = displayName ?? names[slot].Value;
-                clips[slot] = clip;
                 if (isNew)
                 {
-                    files[slot].Value = storedName;
-                    names[slot].Value = displayName;
-                    Say($"Added \"{displayName}\". Its key is {KeyLabel(keys[slot].Value)}.", false);
+                    Say("File not compatible. That MP3 couldn't be played.", true);
+                    try { File.Delete(path); } catch { }
                 }
+                else Plugin.Log.LogWarning($"Soundboard: couldn't load '{path}'.");
+                yield break;
+            }
+            clip.name = displayName ?? names[slot].Value;
+            clips[slot] = clip;
+
+            // Keep the file to share with friends online (if it isn't too big).
+            bytes[slot] = null;
+            fingerprints[slot] = null;
+            bool tooBig = false;
+            try
+            {
+                byte[] data = File.ReadAllBytes(path);
+                if (data.Length <= SoundboardNet.MaxShareBytes)
+                {
+                    bytes[slot] = data;
+                    fingerprints[slot] = SoundboardNet.Fingerprint(data);
+                }
+                else tooBig = true;
+            }
+            catch { }
+
+            if (isNew)
+            {
+                files[slot].Value = storedName;
+                names[slot].Value = displayName;
+                Say($"Added \"{displayName}\". Its key is {KeyLabel(keys[slot].Value)}."
+                    + (tooBig ? " (It's over 2 MB, so only you will hear it.)" : ""), false);
             }
         }
 
@@ -265,6 +349,8 @@ namespace BoplExtraAbilities
         {
             string stored = files[slot].Value;
             clips[slot] = null;
+            bytes[slot] = null;
+            fingerprints[slot] = null;
             files[slot].Value = "";
             names[slot].Value = "";
             if (!string.IsNullOrEmpty(stored))
@@ -343,6 +429,8 @@ namespace BoplExtraAbilities
             GUILayout.EndHorizontal();
 
             GUILayout.Space(6);
+            bool hear = GUILayout.Toggle(hearFriends.Value, " Hear sounds that friends in my online lobby play");
+            if (hear != hearFriends.Value) hearFriends.Value = hear;
             GUILayout.BeginHorizontal();
             GUILayout.Label("Open/close the soundboard:", GUILayout.Width(200));
             string ok = waitingForKey == -1 ? "Press a key..." : KeyLabel(openKey.Value);
