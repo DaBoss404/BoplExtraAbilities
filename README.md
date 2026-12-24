@@ -74,6 +74,11 @@ Play your own sounds during the game.
 - Don't want to hear friends' sounds? Untick **"Hear sounds that friends in my online lobby play"** in the window.
 - Sounds you receive are kept in `BepInEx\config\BoplExtraAbilities_Sounds\received`.
 
+## Turning the modded abilities off
+Want just the soundboard (and colour picker) without the 7 new abilities? Open the soundboard window and untick **"Modded abilities"**, then **restart the game**. (Or set `ModdedAbilities = false` in `BepInEx\config\com.daboss404.boplextraabilities.cfg`.)
+
+With them off, the ability list is the same as normal Bopl Battle, so you should be able to play online with friends who don't have the mod. Everyone who *does* have the mod needs the same setting. Friends without the mod won't hear your soundboard.
+
 ## Ability picker
 The ability picker gets a **scroll bar** so the extra abilities fit. Grab it with the mouse and drag, click the bar to jump, use the mouse wheel, or just move the selection and it follows.
 

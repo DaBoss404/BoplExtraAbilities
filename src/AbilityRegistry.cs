@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using BepInEx.Configuration;
 using BoplFixedMath;
 using HarmonyLib;
 using UnityEngine;
@@ -57,6 +58,18 @@ namespace BoplExtraAbilities
         /// <summary>Icon textures we created, so the cooldown indicator can treat them specially.</summary>
         internal static readonly HashSet<Texture> OurTextures = new HashSet<Texture>();
 
+        /// <summary>Whether the 7 new abilities are added to the game (read once at startup).</summary>
+        internal static ConfigEntry<bool> AbilitiesSetting;
+        private static bool? abilitiesOn;
+        internal static bool AbilitiesOn
+        {
+            get
+            {
+                if (abilitiesOn == null) abilitiesOn = AbilitiesSetting == null || AbilitiesSetting.Value;
+                return abilitiesOn.Value;
+            }
+        }
+
         /// <summary>
         /// Adds our abilities to <paramref name="list"/> if it is a full ability list and they are not in it yet.
         /// Safe to call many times on the same list.
@@ -64,6 +77,11 @@ namespace BoplExtraAbilities
         public static void EnsureRegistered(NamedSpriteList list, string from = "?")
         {
             if (list == null || list.sprites == null || failed) return;
+            if (!AbilitiesOn)
+            {
+                LogOnce("off", "Modded abilities are switched off: the ability list stays like normal Bopl Battle.");
+                return;
+            }
             if (!built) Build(list, from);
             if (!built) return;
 

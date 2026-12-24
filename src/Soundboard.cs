@@ -474,6 +474,12 @@ namespace BoplExtraAbilities
             GUILayout.Space(6);
             bool hear = GUILayout.Toggle(hearFriends.Value, " Hear sounds that friends in my online lobby play");
             if (hear != hearFriends.Value) hearFriends.Value = hear;
+            if (AbilityRegistry.AbilitiesSetting != null)
+            {
+                bool on = GUILayout.Toggle(AbilityRegistry.AbilitiesSetting.Value, " Modded abilities (the 7 new abilities)");
+                if (on != AbilityRegistry.AbilitiesSetting.Value) AbilityRegistry.AbilitiesSetting.Value = on;
+                if (on != AbilityRegistry.AbilitiesOn) GUILayout.Label("Restart the game for this to take effect.", red);
+            }
             GUILayout.BeginHorizontal();
             GUILayout.Label("Open/close the soundboard:", GUILayout.Width(200));
             string ok = waitingForKey == -1 ? "Press a key..." : KeyLabel(openKey.Value);

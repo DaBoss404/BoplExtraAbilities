@@ -14,13 +14,16 @@ namespace BoplExtraAbilities
     {
         public const string Guid = "com.daboss404.boplextraabilities";
         public const string Name = "Bopl Extra Abilities";
-        public const string Version = "1.7.2";
+        public const string Version = "1.8.0";
 
         internal static ManualLogSource Log;
 
         private void Awake()
         {
             Log = Logger;
+            AbilityRegistry.AbilitiesSetting = Config.Bind("General", "ModdedAbilities", true,
+                "Add the 7 new abilities to the game. Turn off to keep only the soundboard and colour picker " +
+                "(the ability list is then the same as normal Bopl Battle). Restart the game after changing it.");
             // Switch on each patch separately, so one that doesn't fit this game version
             // can't stop all the others.
             var harmony = new Harmony(Guid);
